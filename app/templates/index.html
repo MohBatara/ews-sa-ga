@@ -34,6 +34,18 @@
 </div>
 {% endmacro %}
 
+{% macro angka(v, d=1) -%}
+{# 1234.5 -> 1.234,5 (format Indonesia) #}
+{{ ("{:,.%df}" % d).format(v).replace(",", "X").replace(".", ",").replace("X", ".") }}
+{%- endmacro %}
+
+{% macro tanggal(t) -%}
+{# "2026-11-12" -> 12 Nov 2026 #}
+{% set b = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"] %}
+{%- set x = t.split("-") -%}
+{{ x[2]|int }} {{ b[x[1]|int - 1] }} {{ x[0] }}
+{%- endmacro %}
+
 {% block page %}
 {% set L = ews.latest %}
 {% set mt = ews.metrics.terpilih %}
@@ -100,53 +112,83 @@
 
   <div class="mt-8 grid grid-cols-2 gap-4 lg:grid-cols-4">
     <div class="card p-5">
-      <div class="label">Peluang tekanan</div>
-      <div class="mt-1 text-3xl font-semibold text-slate-900">{{ "%.1f"|format(L.p * 100) }}%</div>
-      <div class="text-xs text-slate-500">ambang alarm {{ "%.1f"|format(ews.cutoff * 100) }}%</div>
+      <div class="text-sm font-medium text-slate-500">Peluang tekanan hari ini</div>
+      <div class="mt-2 text-3xl font-semibold text-slate-900">{{ angka(L.p * 100, 1) }}%</div>
+      <div class="mt-1.5 flex items-center gap-1.5 text-sm {{ 'text-red-700' if L.alarm else 'text-emerald-700' }}">
+        <span class="h-2 w-2 shrink-0 rounded-full {{ 'bg-red-500' if L.alarm else 'bg-emerald-500' }}"></span>
+        <span>{{ "Waspada" if L.alarm else "Normal" }}<span class="text-slate-500">, ambang {{ angka(ews.cutoff * 100, 1) }}%</span></span>
+      </div>
     </div>
     <div class="card p-5">
-      <div class="label">Indeks Tekanan Pasar</div>
-      <div class="mt-1 text-3xl font-semibold {{ 'text-red-600' if L.stress_today else 'text-slate-900' }}">{{ "%.2f"|format(L.itp) }}</div>
-      <div class="text-xs text-slate-500">hari tekanan bila &gt; {{ "%.2f"|format(ews.itp_threshold) }}</div>
+      <div class="text-sm font-medium text-slate-500">Indeks Tekanan Pasar</div>
+      <div class="mt-2 text-3xl font-semibold {{ 'text-red-600' if L.stress_today else 'text-slate-900' }}">{{ angka(L.itp, 2) }}</div>
+      <div class="mt-1.5 text-sm text-slate-500">
+        {{ "Di atas" if L.stress_today else "Di bawah" }} batas hari tekanan, {{ angka(ews.itp_threshold, 2) }}
+      </div>
     </div>
     <div class="card p-5">
-      <div class="label">Alarm 20 hari bursa</div>
-      <div class="mt-1 text-3xl font-semibold text-slate-900">{{ L.alarms_20d }} <span class="text-base font-normal text-slate-500">hari</span></div>
-      <div class="text-xs text-slate-500">dari 20 hari terakhir</div>
+      <div class="text-sm font-medium text-slate-500">Hari berstatus Waspada</div>
+      <div class="mt-2 text-3xl font-semibold text-slate-900">{{ L.alarms_20d }} <span class="text-base font-normal text-slate-500">dari 20 hari</span></div>
+      <div class="mt-1.5 text-sm text-slate-500">dalam 20 hari bursa terakhir</div>
     </div>
     <div class="card p-5">
-      <div class="label">Tekanan terakhir</div>
-      <div class="mt-1 text-xl font-semibold text-slate-900">{{ L.last_stress_date or "-" }}</div>
-      <div class="text-xs text-slate-500">{% if L.days_since_stress is not none %}{{ L.days_since_stress }} hari bursa lalu{% endif %}</div>
+      <div class="text-sm font-medium text-slate-500">Hari tekanan terakhir</div>
+      <div class="mt-2 text-2xl font-semibold text-slate-900 sm:text-3xl">{{ tanggal(L.last_stress_date) if L.last_stress_date else "Belum ada" }}</div>
+      <div class="mt-1.5 text-sm text-slate-500">{% if L.days_since_stress is not none %}{{ L.days_since_stress }} hari bursa yang lalu{% endif %}</div>
     </div>
   </div>
 
-  <div class="mt-6 grid grid-cols-1 gap-6 xl:grid-cols-5">
-    <div class="card p-5 xl:col-span-3">
-      <div class="flex items-center justify-between">
-        <div>
-          <h3 class="font-semibold text-slate-900">Peluang tekanan, 6 bulan terakhir</h3>
-          <p class="text-xs text-slate-500">Titik merah di dasar grafik = hari tekanan aktual. Area merah muda = di atas ambang alarm.</p>
+<div class="mt-6 grid grid-cols-1 gap-6 xl:grid-cols-5">
+    <!-- Grafik peluang tekanan -->
+    <div class="card p-6 xl:col-span-3">
+      <div class="flex flex-wrap items-start justify-between gap-4">
+        <div class="min-w-0 flex-1">
+          <h3 class="text-lg font-semibold text-slate-900">Peluang tekanan dari hari ke hari</h3>
+          <p id="trend-ringkas" class="mt-1 text-sm leading-relaxed text-slate-600"></p>
         </div>
-        <a href="/sinyal" class="text-sm font-medium text-sky-700 hover:underline">Lihat riwayat lengkap</a>
+        <div id="trend-rentang" class="inline-flex shrink-0 rounded-full bg-slate-100 p-1 text-sm">
+          <button type="button" data-n="63" data-label="3 bulan" class="rounded-full px-3 py-1 font-medium">3 bulan</button>
+          <button type="button" data-n="125" data-label="6 bulan" class="rounded-full px-3 py-1 font-medium">6 bulan</button>
+          <button type="button" data-n="250" data-label="1 tahun" class="rounded-full px-3 py-1 font-medium">1 tahun</button>
+        </div>
       </div>
-      <div id="trend" style="height: 300px"></div>
+      <div class="mt-4 flex flex-wrap items-center gap-x-5 gap-y-1.5 text-sm text-slate-600">
+        <span class="flex items-center gap-2"><span class="h-0.5 w-5 rounded bg-sky-600"></span>Peluang, status Normal</span>
+        <span class="flex items-center gap-2"><span class="h-0.5 w-5 rounded bg-red-600"></span>Peluang, status Waspada</span>
+        <span class="flex items-center gap-2"><span class="h-3.5 w-3.5 rounded-sm bg-red-100 ring-1 ring-red-200"></span>Hari tekanan terjadi</span>
+      </div>
+      <div id="trend" class="mt-2 h-[260px] sm:h-[300px]"></div>
+      <div class="mt-1 flex flex-wrap items-center justify-between gap-2 text-sm">
+        <span class="text-slate-500">Arahkan kursor ke grafik untuk melihat angka tiap hari.</span>
+        <a href="/sinyal" class="font-medium text-sky-700 hover:underline">Lihat riwayat lengkap</a>
+      </div>
     </div>
-    <div class="card p-5 xl:col-span-2">
-      <h3 class="font-semibold text-slate-900">Pendorong sinyal hari ini</h3>
-      <p class="text-xs text-slate-500">Indikator yang paling menaikkan (merah) atau menurunkan (hijau) peluang tekanan hari ini.</p>
-      <ul class="mt-4 space-y-3">
+
+    <!-- Pendorong sinyal hari ini -->
+    <div class="card p-6 xl:col-span-2">
+      <h3 class="text-lg font-semibold text-slate-900">Apa yang menggerakkan peluang hari ini?</h3>
+      <p class="mt-1 text-sm leading-relaxed text-slate-600">
+        Batang ke kanan menaikkan peluang tekanan, ke kiri menurunkannya. Makin panjang batangnya, makin besar pengaruhnya.
+      </p>
+      <div class="mt-5 grid grid-cols-2 text-xs font-semibold">
+        <span class="text-emerald-700">Menurunkan peluang</span>
+        <span class="text-right text-red-700">Menaikkan peluang</span>
+      </div>
+      <ul class="mt-2 space-y-3.5">
         {% set top = ews.contrib[:7] %}
         {% set maxabs = (top | map(attribute="kontribusi") | map("abs") | max) or 1 %}
         {% for c in top %}
-          <li>
-            <div class="flex justify-between gap-3 text-sm">
+          {% set naik = c.kontribusi > 0 %}
+          {% set lebar = (c.kontribusi|abs / maxabs * 50)|round(1) %}
+          <li title="Kontribusi {{ angka(c.kontribusi, 2) }} pada skala log-odds">
+            <div class="flex items-baseline justify-between gap-3 text-sm">
               <span class="text-slate-700">{{ c.label }}</span>
-              <span class="font-medium {{ 'text-red-600' if c.kontribusi > 0 else 'text-emerald-600' }}">{{ "%+.2f"|format(c.kontribusi) }}</span>
+              <span class="shrink-0 text-xs font-medium {{ 'text-red-700' if naik else 'text-emerald-700' }}">{{ "menaikkan" if naik else "menurunkan" }}</span>
             </div>
-            <div class="mt-1 h-1.5 rounded-full bg-slate-100">
-              <div class="h-1.5 rounded-full {{ 'bg-red-500' if c.kontribusi > 0 else 'bg-emerald-500' }}"
-                   style="width: {{ (c.kontribusi|abs / maxabs * 100)|round(1) }}%"></div>
+            <div class="relative mt-1.5 h-2 rounded-full bg-slate-100">
+              <span class="absolute -inset-y-1 left-1/2 w-px bg-slate-300"></span>
+              <span class="absolute inset-y-0 {{ 'left-1/2 rounded-r-full bg-red-500' if naik else 'right-1/2 rounded-l-full bg-emerald-500' }}"
+                    style="width: {{ lebar }}%"></span>
             </div>
           </li>
         {% endfor %}
@@ -154,14 +196,14 @@
     </div>
   </div>
 
-  <div class="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-6">
+<div class="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-6">
     {% for m in market %}
       {% set bad = (m.chg5 * m.risk) > 0 %}
       <a href="/indikator" class="card block p-4 transition hover:shadow-md">
-        <div class="label">{{ m.name }}</div>
+        <div class="text-sm font-medium text-slate-500">{{ m.name }}</div>
         <div class="mt-1 text-xl font-semibold text-slate-900">{{ "{:,.2f}".format(m.value).replace(",", "X").replace(".", ",").replace("X", ".") }}</div>
         <div class="text-xs {{ 'text-slate-500' if m.risk == 0 else ('text-red-600' if bad else 'text-emerald-600') }}">
-          {% if m.is_pct_point %}{{ "%+.2f"|format(m.chg5) }} poin{% else %}{{ "%+.2f"|format(m.chg5 * 100) }}%{% endif %} dalam 5 hari
+          {% set ubah = m.chg5 if m.is_pct_point else m.chg5 * 100 %}{{ "+" if ubah > 0 else "" }}{{ angka(ubah, 2) }}{{ " poin" if m.is_pct_point else "%" }} dalam 5 hari
         </div>
         <div id="spark-{{ m.key }}" style="height: 44px" class="mt-2"></div>
       </a>
@@ -523,25 +565,126 @@ echarts.init(document.getElementById("gauge")).setOption({
   }],
 });
 
-// Tren 6 bulan (~125 hari bursa)
-const n = 125, S = E.series;
-const d = S.dates.slice(-n), p = S.p.slice(-n), st = S.stress.slice(-n);
-echarts.init(document.getElementById("trend")).setOption({
-  tooltip: { trigger: "axis", valueFormatter: v => (v == null ? "-" : pct(v)) },
-  grid: { left: 45, right: 15, top: 20, bottom: 30 },
-  xAxis: { type: "category", data: d, axisLabel: { color: "#64748b" }, axisLine: { lineStyle: { color: "#cbd5e1" } } },
-  yAxis: { type: "value", min: 0, max: v => Math.min(1, Math.ceil(v.max * 10 + 0.5) / 10),
-           axisLabel: { formatter: v => Math.round(v * 100) + "%", color: "#64748b" }, splitLine: { lineStyle: { color: "#f1f5f9" } } },
-  series: [
-    { name: "peluang tekanan", type: "line", showSymbol: false, smooth: 0.2, data: p, color: "#0284c7",
-      lineStyle: { width: 2 }, areaStyle: { opacity: 0.12 },
-      markLine: { symbol: "none", lineStyle: { type: "dashed", color: "#f59e0b" },
-                  label: { position: "insideEndTop", formatter: "ambang " + pct(cut), color: "#b45309" }, data: [{ yAxis: cut }] },
-      markArea: { silent: true, itemStyle: { color: "rgba(220,38,38,0.06)" }, data: [[{ yAxis: cut }, { yAxis: 1 }]] } },
-    { name: "hari tekanan", type: "scatter", symbolSize: 7, itemStyle: { color: "#dc2626" },
-      data: st.map((s, i) => (s ? [d[i], 0] : null)).filter(Boolean) },
-  ],
-});
+// ================= Grafik peluang tekanan =================
+// Garis biru saat peluang di bawah ambang (Normal), merah saat di atasnya (Waspada).
+// Pita merah muda di belakang garis menandai hari tekanan yang benar-benar terjadi,
+// sehingga pembaca bisa melihat apakah garis merah muncul sebelum pita merah.
+(function () {
+  const S = E.series, H = E.horizon || 10;
+  const BULAN = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
+  const HARI = ["Minggu", "Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu"];
+  const BIRU = "#0284c7", MERAH = "#dc2626";
+  const persen = v => fmt(v * 100, v < 0.1 ? 1 : 0) + "%";
+  const tglPanjang = s => { const t = new Date(s + "T00:00:00");
+    return `${HARI[t.getDay()]}, ${t.getDate()} ${BULAN[t.getMonth()]} ${t.getFullYear()}`; };
+  const chart = echarts.init(document.getElementById("trend"));
+
+  // Kelompok hari berurutan yang bernilai benar; jeda sampai `celah` hari tetap dianggap satu kelompok
+  function kelompok(flags, celah) {
+    const out = []; let a = -1, b = -1;
+    flags.forEach((f, i) => {
+      if (!f) return;
+      if (a >= 0 && i - b <= celah + 1) b = i;
+      else { if (a >= 0) out.push([a, b]); a = b = i; }
+    });
+    if (a >= 0) out.push([a, b]);
+    return out;
+  }
+
+  // Ringkasan satu kalimat yang menjawab "apakah peringatannya benar?"
+  function ringkasan(p, st, label) {
+    const alarm = p.map(v => v >= cut);
+    const waspada = kelompok(alarm, 3), tekanan = kelompok(st.map(Boolean), 3);
+    // Periode Waspada dinilai "tepat" bila ada hari tekanan sejak alarm sampai H hari bursa sesudahnya.
+    // Bila belum ada hari tekanan dan jendela H hari belum lewat, periode itu belum bisa dinilai.
+    const kena = ([a, b]) => st.slice(a + 1, b + H + 1).some(Boolean);
+    const selesai = waspada.filter(w => kena(w) || w[1] + H < p.length);
+    const tepat = selesai.filter(kena).length;
+    const menunggu = waspada.length - selesai.length;
+    // Cek peringatan memakai deret lengkap, supaya hari tekanan di awal rentang tetap bisa melihat H hari sebelumnya
+    const o = S.p.length - p.length;
+    const didahului = tekanan.filter(([a]) => S.p.slice(Math.max(0, o + a - H), o + a).some(v => v >= cut)).length;
+    const bagian = (k, n) => (k === n ? (n === 1 ? "memang" : "semuanya memang") : `${k} di antaranya memang`);
+    let t;
+    if (waspada.length === 0) t = `Dalam ${label} terakhir status tidak pernah Waspada.`;
+    else {
+      t = `Dalam ${label} terakhir status Waspada muncul <b>${waspada.length} kali</b>`;
+      if (selesai.length) t += ` dan ${bagian(tepat, selesai.length)} diikuti hari tekanan dalam ${H} hari bursa`;
+      if (menunggu) t += `. ${selesai.length ? "Periode terakhir" : "Periode itu"} belum lewat ${H} hari bursa, jadi belum bisa dinilai`;
+      t += ".";
+    }
+    if (tekanan.length === 0) t += " Tidak ada hari tekanan pada rentang ini.";
+    else if (didahului === tekanan.length)
+      t += tekanan.length === 1 ? " Hari tekanan yang terjadi sudah didahului peringatan."
+                                : ` Semua <b>${tekanan.length} periode</b> hari tekanan sudah didahului peringatan.`;
+    else t += ` Dari ${tekanan.length} periode hari tekanan, <b>${didahului}</b> sudah didahului peringatan.`;
+    return t;
+  }
+
+  function gambar(n, label) {
+    const d = S.dates.slice(-n), p = S.p.slice(-n), st = S.stress.slice(-n);
+    const iAkhir = p.length - 1, akhirWaspada = p[iAkhir] >= cut;
+    document.getElementById("trend-ringkas").innerHTML = ringkasan(p, st, label);
+
+    chart.setOption({
+      animationDuration: 600,
+      grid: { left: 44, right: 20, top: 28, bottom: 28 },
+      tooltip: {
+        trigger: "axis", backgroundColor: "#fff", borderColor: "#e2e8f0", padding: [10, 12],
+        textStyle: { color: "#334155", fontSize: 13 },
+        axisPointer: { type: "line", lineStyle: { color: "#94a3b8" } },
+        formatter: ps => {
+          const i = ps[0].dataIndex, w = p[i] >= cut;
+          return `<div style="font-weight:600;color:#0f172a;margin-bottom:4px">${tglPanjang(d[i])}</div>` +
+            `<div>Peluang tekanan <b>${persen(p[i])}</b></div>` +
+            `<div>Status <b style="color:${w ? "#b91c1c" : "#047857"}">${w ? "Waspada" : "Normal"}</b></div>` +
+            (st[i] ? `<div style="color:#b91c1c;margin-top:4px">Hari tekanan terjadi</div>` : "");
+        },
+      },
+      xAxis: {
+        type: "category", data: d, boundaryGap: true,
+        axisTick: { show: false }, axisLine: { lineStyle: { color: "#cbd5e1" } },
+        axisLabel: {
+          color: "#64748b", fontSize: 12,
+          interval: (i, v) => i > 0 && v.slice(0, 7) !== d[i - 1].slice(0, 7),
+          formatter: v => { const m = +v.slice(5, 7); return m === 1 ? `Jan ${v.slice(0, 4)}` : BULAN[m - 1]; },
+        },
+      },
+      yAxis: {
+        type: "value", min: 0, max: 1, interval: 0.25,
+        axisLabel: { color: "#64748b", fontSize: 12, formatter: v => Math.round(v * 100) + "%" },
+        splitLine: { lineStyle: { color: "#f1f5f9" } },
+      },
+      visualMap: { show: false, seriesIndex: 0, dimension: 1,
+                   pieces: [{ min: 0, max: cut, color: BIRU }, { min: cut, max: 1, color: MERAH }] },  // batas tertutup; lt/gte membuat ECharts 5.5 galat
+      series: [
+        { name: "Peluang", type: "line", data: p, showSymbol: false, smooth: 0.15, z: 3,
+          lineStyle: { width: 2 },
+          markLine: { silent: true, symbol: "none", data: [{ yAxis: cut }],
+                      lineStyle: { color: "#64748b", type: [4, 4], width: 1 },
+                      label: { position: "insideStartTop", color: "#475569", fontSize: 12,
+                               formatter: "Ambang alarm " + fmt(cut * 100, 1) + "%" } },
+          markPoint: { symbol: "circle", symbolSize: 11, data: [{ coord: [iAkhir, p[iAkhir]] }],
+                       itemStyle: { color: akhirWaspada ? MERAH : BIRU, borderColor: "#fff", borderWidth: 2 },
+                       label: { show: true, position: "left", distance: 8, color: "#0f172a", fontSize: 12, fontWeight: 600,
+                                backgroundColor: "rgba(255,255,255,.9)", padding: [3, 6], borderRadius: 6,
+                                formatter: "Hari ini " + persen(p[iAkhir]) } } },
+        { name: "Hari tekanan", type: "bar", data: st.map(x => (x ? 1 : 0)), z: 1, silent: true,
+          barWidth: "100%", itemStyle: { color: "rgba(239,68,68,.14)" }, tooltip: { show: false } },
+      ],
+    }, true);
+  }
+
+  // Tombol rentang waktu
+  const tombol = [...document.querySelectorAll("#trend-rentang button")];
+  function pilih(btn) {
+    tombol.forEach(b => b.className = "rounded-full px-3 py-1 font-medium transition " +
+      (b === btn ? "bg-white text-slate-900 shadow-sm" : "text-slate-500 hover:text-slate-800"));
+    gambar(+btn.dataset.n, btn.dataset.label);
+  }
+  tombol.forEach(b => b.addEventListener("click", () => pilih(b)));
+  pilih(tombol[1]);
+})();
 
 // Sparkline 3 bulan untuk tiap indikator
 for (const m of M) {
