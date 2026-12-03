@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% block title %}Beranda - Dashboard SA & GA{% endblock %}
+
+{% block content %}
+<h1 class="text-2xl font-semibold">Seleksi Variabel Regresi Logistik dengan SA dan GA</h1>
+<p class="mt-2 max-w-3xl text-slate-600">
+  Kasus: <i>early warning system</i> tekanan pasar keuangan Indonesia (data harian).
+  Dari {{ k }} kandidat variabel, SA dan GA mencari himpunan variabel yang meminimumkan BIC model logit.
+</p>
+
+<!-- Kartu ringkasan -->
+<div class="mt-6 grid grid-cols-1 gap-4 md:grid-cols-4">
+  <div class="rounded-lg bg-white p-5 shadow-sm">
+    <div class="text-xs uppercase text-slate-500">Kandidat variabel</div>
+    <div class="mt-1 text-3xl font-semibold">{{ k }}</div>
+  </div>
+  <div class="rounded-lg bg-white p-5 shadow-sm">
+    <div class="text-xs uppercase text-slate-500">Ruang pencarian (2<sup>{{ k }}</sup>)</div>
+    <div class="mt-1 text-3xl font-semibold">{{ "{:,}".format(n_models).replace(",", ".") }}</div>
+    <div class="text-xs text-slate-500">kemungkinan model</div>
+  </div>
+  <div class="rounded-lg bg-white p-5 shadow-sm">
+    <div class="text-xs uppercase text-slate-500">Data latih / uji</div>
+    <div class="mt-1 text-3xl font-semibold">{{ n_train }} / {{ n_test }}</div>
+    <div class="text-xs text-slate-500">hari bursa; target=1 di latih: {{ "%.1f"|format(rate_train * 100) }}%</div>
+  </div>
+  <div class="rounded-lg bg-white p-5 shadow-sm">
+    <div class="text-xs uppercase text-slate-500">BIC model penuh</div>
+    <div class="mt-1 text-3xl font-semibold">{{ "%.2f"|format(bic_full) }}</div>
+    <div class="text-xs text-slate-500">model kosong: {{ "%.2f"|format(bic_empty) }}</div>
+  </div>
+</div>
+
+<!-- Solusi terbaik dari tahap perbandingan -->
+<div class="mt-6 rounded-lg bg-white p-6 shadow-sm">
+  <h2 class="text-lg font-semibold">Solusi terbaik yang ditemukan</h2>
+  {% if best %}
+    <p class="mt-1 text-sm text-slate-600">
+      BIC <b>{{ "%.2f"|format(best.bic) }}</b> dengan <b>{{ best.variables|length }}</b> dari {{ k }} variabel
+      (dari {{ best.n_runs }} run SA &amp; GA; {{ "%.0f"|format(best.success_rate * 100) }}% run mencapainya).
+    </p>
+    <div class="mt-4 flex flex-wrap gap-2">
+      {% for v in best.variables %}
+        <span class="rounded bg-sky-50 px-2 py-1 font-mono text-xs text-sky-800 ring-1 ring-sky-200">{{ v }}</span>
+      {% endfor %}
+    </div>
+  {% else %}
+    <p class="mt-1 text-sm text-slate-500">Belum ada. Jalankan <code>python src/compare.py</code> terlebih dahulu.</p>
+  {% endif %}
+</div>
+{% endblock %}

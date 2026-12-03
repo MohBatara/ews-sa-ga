@@ -4,3 +4,6 @@ statsmodels
 yfinance
 fredapi
 python-dotenv
+fastapi
+uvicorn[standard]
+jinja2

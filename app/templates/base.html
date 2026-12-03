@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Dashboard SA & GA{% endblock %}</title>
+  <!-- Tailwind (gaya), Alpine.js (interaksi kecil), ECharts (grafik) -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.1/dist/cdn.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js"></script>
+</head>
+<body class="bg-slate-50 text-slate-800">
+<div class="flex min-h-screen">
+
+  <!-- Sidebar: mirip layout utama di Laravel -->
+  <aside class="w-60 shrink-0 bg-slate-900 text-slate-200">
+    <div class="px-5 py-6 border-b border-slate-700">
+      <div class="text-lg font-semibold text-white">SA &amp; GA</div>
+      <div class="text-xs text-slate-400">Seleksi variabel regresi logistik<br>EWS tekanan pasar keuangan</div>
+    </div>
+    <nav class="py-3">
+      {% for url, label, ready in menu %}
+        {% if ready %}
+          <a href="{{ url }}"
+             class="block px-5 py-2 text-sm {{ 'bg-slate-700 text-white' if path == url else 'hover:bg-slate-800' }}">
+            {{ label }}</a>
+        {% else %}
+          <span class="block px-5 py-2 text-sm text-slate-500 cursor-not-allowed">
+            {{ label }} <span class="text-[10px] uppercase">segera</span></span>
+        {% endif %}
+      {% endfor %}
+    </nav>
+  </aside>
+
+  {# Isi halaman: diisi oleh template anak lewat blok "content" (mirip @yield di Blade) #}
+  <main class="flex-1 p-8">
+    {% block content %}{% endblock %}
+  </main>
+</div>
+{% block scripts %}{% endblock %}
+</body>
+</html>
