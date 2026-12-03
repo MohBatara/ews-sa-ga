@@ -13,6 +13,7 @@ Cara menjalankan (dari folder proyek):
 lalu buka http://127.0.0.1:8000
 """
 
+import json
 import math
 import sys
 import threading
@@ -96,8 +97,8 @@ MENU = [
     ("/", "Beranda", True),
     ("/sa", "Simulated Annealing", True),
     ("/ga", "Genetic Algorithm", True),
-    ("/perbandingan", "Perbandingan", False),
-    ("/parameter", "Analisis Parameter", False),
+    ("/perbandingan", "Perbandingan", True),
+    ("/parameter", "Parameter & Skenario", True),
     ("/ews", "Hasil EWS", False),
     ("/panduan", "Panduan", False),
 ]
@@ -210,3 +211,73 @@ def api_ga(params: GAParams):
         "history": [{key: float(v) for key, v in row.items()} for row in res["history"]],
         "evaluation": evaluate_solution(res["best_s"]),
     }
+
+
+# ----------------------------------------------------------------------
+# Hasil tersimpan (tahap 6-8): dibaca dari results/*.csv, tidak dihitung ulang
+# ----------------------------------------------------------------------
+def records(df: pd.DataFrame) -> list[dict]:
+    """DataFrame -> list of dict yang aman untuk JSON (angka numpy diubah ke angka biasa)."""
+    return json.loads(df.to_json(orient="records"))
+
+
+def box_stats(values) -> list[float]:
+    """Lima angka untuk diagram kotak: minimum, Q1, median, Q3, maksimum."""
+    return [float(v) for v in np.percentile(values, [0, 25, 50, 75, 100])]
+
+
+@lru_cache
+def get_comparison() -> dict | None:
+    runs_file, curves_file = RESULTS_DIR / "compare_runs.csv", RESULTS_DIR / "compare_curves.csv"
+    if not runs_file.exists():
+        return None
+    runs = pd.read_csv(runs_file, dtype={"solution": str})
+    summary = (runs.groupby("algo")
+                   .agg(rata_bic=("bic", "mean"), sd_bic=("bic", "std"), terburuk=("bic", "max"),
+                        keberhasilan=("success", "mean"), jumlah_variabel=("n_vars", "mean"),
+                        eval_ke_terbaik=("eval_to_best", "mean"), eval_terpakai=("n_eval_used", "mean"),
+                        detik=("seconds", "mean"), replikasi=("seed", "count"))
+                   .reset_index())
+
+    # Uji Mann-Whitney dua sisi (sama dengan compare.py)
+    tests = {}
+    try:
+        from scipy.stats import mannwhitneyu
+        for col in ["bic", "eval_to_best"]:
+            a, b = runs.loc[runs.algo == "SA", col], runs.loc[runs.algo == "GA", col]
+            tests[col] = float(mannwhitneyu(a, b, alternative="two-sided").pvalue)
+    except ImportError:
+        pass
+
+    # Kurva konvergensi: rata-rata dan pita persentil 10-90 dari semua replikasi
+    curves = {}
+    if curves_file.exists():
+        cv = pd.read_csv(curves_file)
+        for algo, g in cv.groupby("algo"):
+            agg = g.groupby("eval")["bic_best"].agg(
+                mean="mean", lo=lambda s: s.quantile(0.1), hi=lambda s: s.quantile(0.9)).reset_index()
+            curves[algo] = records(agg)
+
+    return {"summary": records(summary), "tests": tests, "curves": curves,
+            "bic_star": float(runs["bic"].min()),
+            "box_eval": {a: box_stats(g["eval_to_best"]) for a, g in runs.groupby("algo")},
+            "box_bic": {a: box_stats(g["bic"]) for a, g in runs.groupby("algo")}}
+
+
+@lru_cache
+def get_param_results() -> dict:
+    out = {}
+    for name in ["param_summary", "scenario_sim_summary", "scenario_budget_summary"]:
+        f = RESULTS_DIR / f"{name}.csv"
+        out[name] = records(pd.read_csv(f, dtype={"value": str})) if f.exists() else []
+    return out
+
+
+@app.get("/perbandingan", response_class=HTMLResponse)
+def halaman_perbandingan(request: Request):
+    return render(request, "perbandingan.html", data=get_comparison())
+
+
+@app.get("/parameter", response_class=HTMLResponse)
+def halaman_parameter(request: Request):
+    return render(request, "parameter.html", data=get_param_results())

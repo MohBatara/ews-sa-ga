@@ -1,0 +1,124 @@
+{% extends "base.html" %}
+{% block title %}Perbandingan SA vs GA - Dashboard SA & GA{% endblock %}
+
+{% block content %}
+<h1 class="text-2xl font-semibold">Perbandingan SA dan GA</h1>
+
+{% if not data %}
+  <div class="mt-6 rounded-lg bg-white p-8 text-slate-500 shadow-sm">
+    Belum ada hasil. Jalankan <code>python src/compare.py</code> terlebih dahulu.
+  </div>
+{% else %}
+{% set sa = data.summary | selectattr("algo", "equalto", "SA") | first %}
+{% set ga = data.summary | selectattr("algo", "equalto", "GA") | first %}
+<p class="mt-2 max-w-3xl text-slate-600">
+  Rancangan: {{ sa.replikasi }} replikasi per metode dengan seed yang sama, anggaran evaluasi BIC yang sama,
+  parameter bawaan. Keberhasilan = mencapai BIC* = {{ "%.2f"|format(data.bic_star) }} (BIC terbaik dari semua run).
+  Hasil dibaca dari <code>results/compare_runs.csv</code> (tahap 6).
+</p>
+
+<div class="mt-6 grid grid-cols-1 gap-6 xl:grid-cols-5">
+  <!-- Tabel ringkasan -->
+  <div class="rounded-lg bg-white p-5 shadow-sm xl:col-span-3">
+    <h2 class="font-semibold">Ringkasan</h2>
+    <table class="mt-3 w-full text-sm">
+      <thead class="border-b text-left text-slate-500">
+        <tr><th class="py-2">Ukuran</th><th class="text-right text-sky-700">SA</th><th class="text-right text-emerald-700">GA</th></tr>
+      </thead>
+      <tbody class="divide-y">
+        <tr><td class="py-2">Rata-rata BIC</td><td class="text-right">{{ "%.2f"|format(sa.rata_bic) }}</td><td class="text-right">{{ "%.2f"|format(ga.rata_bic) }}</td></tr>
+        <tr><td class="py-2">Simpangan baku BIC</td><td class="text-right">{{ "%.2f"|format(sa.sd_bic) }}</td><td class="text-right">{{ "%.2f"|format(ga.sd_bic) }}</td></tr>
+        <tr><td class="py-2">BIC terburuk</td><td class="text-right">{{ "%.2f"|format(sa.terburuk) }}</td><td class="text-right">{{ "%.2f"|format(ga.terburuk) }}</td></tr>
+        <tr><td class="py-2">Tingkat keberhasilan</td><td class="text-right">{{ "%.0f"|format(sa.keberhasilan * 100) }}%</td><td class="text-right">{{ "%.0f"|format(ga.keberhasilan * 100) }}%</td></tr>
+        <tr><td class="py-2">Rata-rata jumlah variabel</td><td class="text-right">{{ "%.1f"|format(sa.jumlah_variabel) }}</td><td class="text-right">{{ "%.1f"|format(ga.jumlah_variabel) }}</td></tr>
+        <tr><td class="py-2">Evaluasi s.d. solusi terbaik</td><td class="text-right">{{ "%.0f"|format(sa.eval_ke_terbaik) }}</td><td class="text-right">{{ "%.0f"|format(ga.eval_ke_terbaik) }}</td></tr>
+        <tr><td class="py-2">Evaluasi terpakai</td><td class="text-right">{{ "%.0f"|format(sa.eval_terpakai) }}</td><td class="text-right">{{ "%.0f"|format(ga.eval_terpakai) }}</td></tr>
+        <tr><td class="py-2">Waktu per run (detik)</td><td class="text-right">{{ "%.2f"|format(sa.detik) }}</td><td class="text-right">{{ "%.2f"|format(ga.detik) }}</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <!-- Uji statistik -->
+  <div class="rounded-lg bg-white p-5 shadow-sm xl:col-span-2">
+    <h2 class="font-semibold">Uji Mann&ndash;Whitney (dua sisi, &alpha; = 0,05)</h2>
+    {% if data.tests %}
+      {% for col, label in [("bic", "Kualitas solusi (BIC akhir)"), ("eval_to_best", "Efisiensi (evaluasi s.d. terbaik)")] %}
+        {% set pv = data.tests[col] %}
+        <div class="mt-4 rounded p-3 {{ 'bg-amber-50' if pv < 0.05 else 'bg-slate-50' }}">
+          <div class="text-sm font-medium">{{ label }}</div>
+          <div class="text-2xl font-semibold">p = {{ "%.3g"|format(pv) }}</div>
+          <div class="text-xs text-slate-600">
+            {{ "Berbeda nyata: H0 (distribusi sama) ditolak." if pv < 0.05 else "Tidak berbeda nyata: H0 tidak ditolak." }}
+          </div>
+        </div>
+      {% endfor %}
+    {% else %}
+      <p class="mt-3 text-sm text-slate-500">scipy tidak terpasang, uji tidak dapat dihitung.</p>
+    {% endif %}
+  </div>
+</div>
+
+<div class="mt-6 rounded-lg bg-white p-4 shadow-sm">
+  <div id="chartCurve" style="height: 360px"></div>
+  <p class="px-2 text-xs text-slate-500">Garis = rata-rata BIC terbaik antarreplikasi; pita = persentil 10&ndash;90.</p>
+</div>
+
+<div class="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-2">
+  <div class="rounded-lg bg-white p-4 shadow-sm"><div id="chartBoxEval" style="height: 300px"></div></div>
+  <div class="rounded-lg bg-white p-4 shadow-sm"><div id="chartBoxBic" style="height: 300px"></div></div>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+{% if data %}
+<script>
+const DATA = {{ data | tojson }};
+const COLORS = { SA: "#0369a1", GA: "#047857" };
+
+// Kurva konvergensi rata-rata dengan pita persentil 10-90.
+// Trik ECharts: garis bawah tak terlihat + (atas - bawah) ditumpuk sebagai area = pita.
+const curveSeries = [];
+for (const algo of ["SA", "GA"]) {
+  const c = DATA.curves[algo] || [];
+  curveSeries.push(
+    { name: algo + " p10", type: "line", stack: algo, showSymbol: false, lineStyle: { opacity: 0 },
+      data: c.map(r => [r.eval, r.lo]), tooltip: { show: false } },
+    { name: algo + " pita", type: "line", stack: algo, showSymbol: false, lineStyle: { opacity: 0 },
+      areaStyle: { color: COLORS[algo], opacity: 0.15 }, data: c.map(r => [r.eval, r.hi - r.lo]), tooltip: { show: false } },
+    { name: algo, type: "line", showSymbol: false, color: COLORS[algo], lineStyle: { width: 2.5 },
+      data: c.map(r => [r.eval, r.mean]) },
+  );
+}
+echarts.init(document.getElementById("chartCurve")).setOption({
+  title: { text: "Kurva konvergensi rata-rata (BIC terbaik vs evaluasi)", left: "center", textStyle: { fontSize: 14 } },
+  tooltip: { trigger: "axis", valueFormatter: v => v.toFixed(2) },
+  legend: { bottom: 0, data: ["SA", "GA"] },
+  grid: { left: 60, right: 20, top: 40, bottom: 60 },
+  xAxis: { type: "value", name: "evaluasi BIC", nameLocation: "middle", nameGap: 28 },
+  yAxis: { type: "value", name: "BIC", scale: true },
+  series: curveSeries,
+});
+
+// Diagram kotak
+function box(id, title, key, yName) {
+  echarts.init(document.getElementById(id)).setOption({
+    title: { text: title, left: "center", textStyle: { fontSize: 14 } },
+    tooltip: { trigger: "item" },
+    grid: { left: 60, right: 20, top: 40, bottom: 30 },
+    xAxis: { type: "category", data: ["SA", "GA"] },
+    yAxis: { type: "value", name: yName, scale: true },
+    series: [{ type: "boxplot", data: [
+      { value: DATA[key].SA, itemStyle: { color: "#e0f2fe", borderColor: COLORS.SA } },
+      { value: DATA[key].GA, itemStyle: { color: "#d1fae5", borderColor: COLORS.GA } },
+    ] }],
+  });
+}
+box("chartBoxEval", "Evaluasi s.d. solusi terbaik (efisiensi)", "box_eval", "evaluasi");
+box("chartBoxBic", "BIC akhir (kualitas solusi)", "box_bic", "BIC");
+
+window.addEventListener("resize", () => document.querySelectorAll("[_echarts_instance_]")
+  .forEach(el => echarts.getInstanceByDom(el).resize()));
+</script>
+{% endif %}
+{% endblock %}
