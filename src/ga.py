@@ -157,7 +157,7 @@ def main() -> None:
     h = res["history"]
     print("\nRingkasan konvergensi (setiap ~10% generasi):")
     print("  generasi  evaluasi   BIC terbaik   BIC rata-rata   keragaman")
-    for row in h[:: max(1, len(h) // 10)] + [h[-1]]:
+    for row in [h[i] for i in sorted(set(range(0, len(h), max(1, len(h) // 10))) | {len(h) - 1})]:
         print(f"  {row['generation']:>8} {row['n_eval']:>9} {row['bic_best']:>13.2f} "
               f"{row['bic_mean']:>15.2f} {row['diversity']:>11.3f}")
 

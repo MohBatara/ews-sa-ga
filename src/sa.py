@@ -143,7 +143,7 @@ def main() -> None:
     h = res["history"]
     print("\nRingkasan konvergensi (setiap ~10% tingkat suhu):")
     print("  tingkat  evaluasi        T   BIC saat ini   BIC terbaik   penerimaan")
-    for row in h[:: max(1, len(h) // 10)] + [h[-1]]:
+    for row in [h[i] for i in sorted(set(range(0, len(h), max(1, len(h) // 10))) | {len(h) - 1})]:
         print(f"  {row['level']:>7} {row['n_eval']:>9} {row['T']:>8.3f} {row['bic_current']:>14.2f} "
               f"{row['bic_best']:>13.2f} {row['acceptance']:>11.0%}")
 
