@@ -104,15 +104,20 @@ uvicorn app.main:app</pre>
 </section>
 
 <section id="data" class="mt-8">
-  <h2 class="text-lg font-semibold">6. Memperbarui data dan hasil</h2>
-<pre class="mt-3 overflow-x-auto rounded bg-slate-900 p-4 text-sm text-slate-100">python src/fetch_data.py       (perlu FRED_API_KEY di berkas .env)
-python src/prepare_data.py
-python src/compare.py
-python src/param_analysis.py
-python src/scenarios.py</pre>
+  <h2 class="text-lg font-semibold">6. Memperbarui data</h2>
+  <p class="mt-2 text-slate-700">
+    Buka menu <b>Pembaruan Data</b>. Data FRED (VIX, yield AS, indeks dolar AS, Brent) dan kurs USD/IDR
+    (Bank Indonesia, lewat Frankfurter API) diperbarui otomatis setiap hari kerja pukul 17.30 WIB selama server menyala,
+    atau kapan saja dengan tombol <b>Perbarui dari API</b>. IHSG diperbarui dengan mengunggah berkas CSV dari Investing.com
+    (Historical Data &rarr; Download). Status EWS mengikuti hari bursa IHSG terakhir, jadi tanpa data IHSG baru tidak ada hari baru.
+  </p>
+  <p class="mt-2 text-slate-700">Cara lain dari Terminal:</p>
+<pre class="mt-3 overflow-x-auto rounded bg-slate-900 p-4 text-sm text-slate-100">python src/update_data.py
+python src/update_data.py --ihsg ~/Downloads/Jakarta_Stock_Exchange_Composite_Index_Historical_Data.csv</pre>
   <p class="mt-3 text-slate-700">
-    Untuk USD/IDR dan IHSG, unduh CSV terbaru dari Investing.com lalu gabungkan ke <code>data/raw/</code>.
-    Setelah hasil diperbarui, jalankan ulang server agar dashboard membaca berkas yang baru.
+    Model (indikator terpilih dan koefisien) tidak diestimasi ulang. Untuk mengulang eksperimen SA/GA, jalankan
+    <code>python src/compare.py</code>, <code>python src/param_analysis.py</code>, dan <code>python src/scenarios.py</code>,
+    lalu jalankan ulang server.
   </p>
 </section>
 

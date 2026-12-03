@@ -1,0 +1,166 @@
+{% extends "base.html" %}
+{% block title %}Pembaruan Data{% endblock %}
+{% block crumb %}Pemantauan EWS / <b class="text-slate-700">Pembaruan Data</b>{% endblock %}
+
+{% block content %}
+{% set NAMES = {"usdidr": "Kurs USD/IDR", "ihsg": "IHSG", "vix": "VIX", "dolar_as": "Indeks dolar AS",
+                "yield_as10": "Yield obligasi AS 10 th", "brent": "Minyak Brent"} %}
+{% set SOURCES = {"usdidr": ("Frankfurter API (kurs transaksi Bank Indonesia) atau CSV Investing.com", "otomatis"),
+                  "ihsg": ("Unggah CSV Investing.com", "manual"),
+                  "vix": ("FRED API", "otomatis"), "dolar_as": ("FRED API", "otomatis"),
+                  "yield_as10": ("FRED API", "otomatis"), "brent": ("FRED API", "otomatis")} %}
+
+<div x-data="dataPage()">
+<h1 class="text-2xl font-semibold tracking-tight text-slate-900">Pembaruan Data</h1>
+<p class="mt-1 max-w-3xl text-slate-500">
+  Data pasar diperbarui setiap hari, lalu peluang tekanan dihitung ulang. Model (indikator terpilih dan koefisiennya)
+  tetap sama karena diestimasi dari data 2006&ndash;2019.
+</p>
+
+<!-- ================= Status ================= -->
+<div class="mt-6 grid grid-cols-1 gap-4 md:grid-cols-3">
+  <div class="card p-5">
+    <div class="label">Data EWS terakhir</div>
+    <div class="mt-1 text-3xl font-semibold text-slate-900">{{ st.dataset }}</div>
+    <div class="text-xs {{ 'text-amber-600' if data_age > 4 else 'text-slate-500' }}">
+      {{ data_age }} hari yang lalu &middot; mengikuti hari bursa IHSG terakhir
+    </div>
+  </div>
+  <div class="card p-5">
+    <div class="label">Pembaruan otomatis</div>
+    <div class="mt-1 text-lg font-semibold {{ 'text-emerald-700' if auto else 'text-slate-500' }}">{{ "Aktif" if auto else "Nonaktif" }}</div>
+    <div class="text-xs text-slate-500">
+      {% if auto and next_run %}Berikutnya: {{ next_run }}<br>FRED + kurs USD/IDR, selama server menyala{% else %}Jalankan server tanpa EWS_AUTO_UPDATE=0 untuk mengaktifkan{% endif %}
+    </div>
+  </div>
+  <div class="card flex flex-col justify-between p-5">
+    <div>
+      <div class="label">Perbarui sekarang</div>
+      <div class="text-xs text-slate-500">Ambil data terbaru dari FRED dan Bank Indonesia (perlu internet).</div>
+    </div>
+    <button @click="updateApi()" :disabled="busy"
+            class="mt-3 rounded-lg bg-sky-700 py-2 text-sm font-medium text-white hover:bg-sky-800 disabled:opacity-50">
+      <span x-show="!busy">Perbarui dari API</span><span x-show="busy">Memproses&hellip;</span>
+    </button>
+  </div>
+</div>
+
+<!-- Hasil pembaruan terakhir dari tombol/unggah -->
+<template x-if="result">
+  <div class="mt-4 rounded-xl p-4 text-sm ring-1"
+       :class="result.dibangun_ulang ? 'bg-emerald-50 text-emerald-800 ring-emerald-200' : 'bg-red-50 text-red-800 ring-red-200'">
+    <div class="font-medium" x-text="summary(result)"></div>
+    <ul class="mt-2 space-y-0.5">
+      <template x-for="r in result.hasil">
+        <li x-text="r.seri + ': ' + (r.ok ? (r.baru + ' tanggal baru, data terakhir ' + r.terakhir) : ('gagal - ' + r.pesan))"></li>
+      </template>
+    </ul>
+    <a href="/" class="mt-2 inline-block font-medium underline">Lihat status EWS terbaru &rarr;</a>
+  </div>
+</template>
+<p x-show="error" x-text="error" class="mt-4 rounded-xl bg-red-50 p-4 text-sm text-red-700 ring-1 ring-red-200"></p>
+
+<div class="mt-6 grid grid-cols-1 gap-6 xl:grid-cols-5">
+  <!-- ================= Sumber data ================= -->
+  <div class="card overflow-hidden xl:col-span-3">
+    <div class="border-b border-slate-100 px-5 py-4"><h2 class="font-semibold text-slate-900">Sumber data</h2></div>
+    <table class="w-full text-sm">
+      <thead class="bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500">
+        <tr><th class="px-5 py-3">Seri</th><th class="px-5 py-3">Sumber</th><th class="whitespace-nowrap px-5 py-3 text-right">Data terakhir</th></tr>
+      </thead>
+      <tbody class="divide-y divide-slate-100">
+        {% for key, last in st.series.items() %}
+          <tr>
+            <td class="px-5 py-3 font-medium text-slate-700">{{ NAMES[key] }}</td>
+            <td class="px-5 py-3 text-slate-600">
+              {{ SOURCES[key][0] }}
+              <span class="ml-1 rounded-full px-2 py-0.5 text-[11px] font-medium
+                {{ 'bg-emerald-50 text-emerald-700' if SOURCES[key][1] == 'otomatis' else 'bg-amber-50 text-amber-700' }}">{{ SOURCES[key][1] }}</span>
+            </td>
+            <td class="whitespace-nowrap px-5 py-3 text-right tabular-nums">{{ last or "-" }}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  <!-- ================= Unggah CSV ================= -->
+  <div class="card p-5 xl:col-span-2">
+    <h2 class="font-semibold text-slate-900">Unggah CSV Investing.com</h2>
+    <p class="mt-1 text-xs text-slate-500">
+      Belum ada API IHSG gratis yang resmi, sehingga IHSG diperbarui dengan berkas CSV. Di Investing.com buka
+      <i>Jakarta Stock Exchange Composite Index &rarr; Historical Data</i>, pilih rentang beberapa minggu terakhir, lalu <i>Download</i>.
+      Tanggal yang sudah ada tidak digandakan.
+    </p>
+    <form @submit.prevent="upload($event)" class="mt-4 space-y-3 text-sm">
+      <select name="seri" class="w-full rounded-lg p-2 ring-1 ring-slate-200">
+        <option value="ihsg">IHSG</option>
+        <option value="usdidr">Kurs USD/IDR</option>
+      </select>
+      <input type="file" name="berkas" accept=".csv" required
+             class="w-full text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-slate-100 file:px-3 file:py-2 file:text-slate-700">
+      <button type="submit" :disabled="busy"
+              class="w-full rounded-lg bg-slate-800 py-2 font-medium text-white hover:bg-slate-900 disabled:opacity-50">
+        <span x-show="!busy">Unggah &amp; perbarui</span><span x-show="busy">Memproses&hellip;</span>
+      </button>
+    </form>
+  </div>
+</div>
+
+<!-- ================= Riwayat ================= -->
+<div class="card mt-6 overflow-hidden">
+  <div class="border-b border-slate-100 px-5 py-4"><h2 class="font-semibold text-slate-900">Riwayat pembaruan</h2></div>
+  {% if st.log %}
+  <table class="w-full text-sm">
+    <thead class="bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500">
+      <tr><th class="px-5 py-3">Waktu</th><th class="px-5 py-3">Pemicu</th><th class="px-5 py-3">Hasil</th><th class="px-5 py-3 text-right">Data EWS</th></tr>
+    </thead>
+    <tbody class="divide-y divide-slate-100">
+      {% for e in st.log[:10] %}
+        <tr>
+          <td class="px-5 py-3 tabular-nums text-slate-600">{{ e.waktu }}</td>
+          <td class="px-5 py-3 text-slate-600">{{ e.sumber }}</td>
+          <td class="px-5 py-3 text-slate-600">
+            {% for r in e.hasil %}
+              <span class="mr-1 inline-block rounded px-1.5 py-0.5 text-xs {{ 'bg-slate-100' if r.ok else 'bg-red-50 text-red-700' }}">
+                {{ r.seri }} {{ ("+" ~ r.baru) if r.ok else "gagal" }}</span>
+            {% endfor %}
+          </td>
+          <td class="px-5 py-3 text-right tabular-nums">{{ e.dataset_sebelum }} &rarr; <b>{{ e.dataset_sesudah }}</b></td>
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+    <p class="px-5 py-6 text-sm text-slate-500">Belum ada pembaruan.</p>
+  {% endif %}
+</div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+function dataPage() {
+  return {
+    busy: false, result: null, error: "",
+    summary(r) {
+      if (!r.dibangun_ulang) return "Dataset gagal dibangun ulang: " + r.galat;
+      return r.dataset_sesudah !== r.dataset_sebelum
+        ? "Data EWS diperbarui: " + r.dataset_sebelum + " → " + r.dataset_sesudah
+        : "Selesai. Belum ada hari bursa baru (data EWS mengikuti tanggal IHSG terakhir: " + r.dataset_sesudah + ").";
+    },
+    async send(url, options) {
+      this.busy = true; this.error = ""; this.result = null;
+      try {
+        const r = await fetch(url, { method: "POST", ...options });
+        if (!r.ok) throw new Error((await r.json()).detail || ("Gagal (" + r.status + ")"));
+        this.result = await r.json();
+      } catch (e) { this.error = e.message; }
+      this.busy = false;
+    },
+    updateApi() { return this.send("/api/update"); },
+    upload(ev) { return this.send("/api/upload", { body: new FormData(ev.target) }); },
+  };
+}
+</script>
+{% endblock %}

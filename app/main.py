@@ -17,13 +17,18 @@ Cara menjalankan (dari folder proyek):
 lalu buka http://127.0.0.1:8000
 """
 
+import asyncio
 import math
+import os
 import threading
+from contextlib import asynccontextmanager
+from datetime import date, datetime, timedelta
 from functools import lru_cache
+from zoneinfo import ZoneInfo
 
 import numpy as np
 import pandas as pd
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
@@ -31,10 +36,65 @@ from pydantic import BaseModel, Field
 
 from app.core import APP_DIR, RESULTS_DIR, evaluate_solution, get_best_solution, get_data, records
 from app.ews_service import get_ews, get_market
+import update_data
 from ga import DEFAULT_PARAMS as GA_DEFAULTS, run_ga
 from sa import DEFAULT_PARAMS as SA_DEFAULTS, run_sa
 
-app = FastAPI(title="EWS Tekanan Pasar Keuangan Indonesia")
+# ----------------------------------------------------------------------
+# Pembaruan data otomatis: setiap hari kerja pukul 17.30 WIB (setelah bursa tutup),
+# selama server berjalan. Matikan dengan menjalankan server memakai EWS_AUTO_UPDATE=0.
+# ----------------------------------------------------------------------
+TZ = ZoneInfo("Asia/Jakarta")
+UPDATE_AT = (17, 30)
+AUTO_UPDATE = os.getenv("EWS_AUTO_UPDATE", "1") != "0"
+SCHEDULE = {"next": None}
+UPDATE_LOCK = threading.Lock()
+
+
+def next_run(now: datetime) -> datetime:
+    """Jadwal berikutnya: hari kerja (Senin-Jumat) pukul UPDATE_AT, waktu Jakarta."""
+    t = now.replace(hour=UPDATE_AT[0], minute=UPDATE_AT[1], second=0, microsecond=0)
+    if t <= now:
+        t += timedelta(days=1)
+    while t.weekday() >= 5:                       # 5 = Sabtu, 6 = Minggu
+        t += timedelta(days=1)
+    return t
+
+
+def clear_caches() -> None:
+    """Kosongkan cache agar semua halaman membaca dataset yang baru."""
+    for f in (get_data, get_best_solution, get_ews, get_market):
+        f.cache_clear()
+
+
+def do_update(use_api: bool, files: dict | None, source: str) -> dict:
+    """Jalankan pembaruan (satu per satu, tidak bersamaan dengan run SA/GA), lalu kosongkan cache."""
+    with UPDATE_LOCK, RUN_LOCK:
+        entry = update_data.run_update(use_api=use_api, files=files, source=source)
+        clear_caches()
+    return entry
+
+
+async def scheduler() -> None:
+    while True:
+        SCHEDULE["next"] = next_run(datetime.now(TZ))
+        await asyncio.sleep((SCHEDULE["next"] - datetime.now(TZ)).total_seconds())
+        try:
+            await asyncio.to_thread(do_update, True, None, "jadwal otomatis")
+        except Exception as e:                    # jadwal tetap berjalan walau satu pembaruan gagal
+            print("Pembaruan terjadwal gagal:", e)
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    """Dijalankan saat server mulai (sebelum yield) dan berhenti (sesudah yield)."""
+    task = asyncio.create_task(scheduler()) if AUTO_UPDATE else None
+    yield
+    if task:
+        task.cancel()
+
+
+app = FastAPI(title="EWS Tekanan Pasar Keuangan Indonesia", lifespan=lifespan)
 app.mount("/static", StaticFiles(directory=APP_DIR / "static"), name="static")
 templates = Jinja2Templates(directory=APP_DIR / "templates")
 
@@ -48,6 +108,7 @@ MENU = [
         ("/", "Ringkasan", "home"),
         ("/sinyal", "Sinyal & Riwayat", "pulse"),
         ("/indikator", "Indikator Pasar", "chart"),
+        ("/data", "Pembaruan Data", "refresh"),
     ]),
     ("Model & Metodologi", [
         ("/model", "Model Peringatan", "cube"),
@@ -63,8 +124,9 @@ MENU = [
 def render(request: Request, template: str, **context) -> HTMLResponse:
     """Kirim menu, status EWS terkini (untuk bilah atas), dan data halaman ke template."""
     latest = get_ews()["latest"]
+    age = (date.today() - date.fromisoformat(latest["date"])).days     # umur data dalam hari kalender
     return templates.TemplateResponse(request, template, {
-        "menu": MENU, "path": request.url.path, "status": latest, **context})
+        "menu": MENU, "path": request.url.path, "status": latest, "data_age": age, **context})
 
 
 # ======================================================================
@@ -83,6 +145,33 @@ def sinyal(request: Request):
 @app.get("/indikator", response_class=HTMLResponse)
 def indikator(request: Request):
     return render(request, "indikator.html", market=get_market())
+
+
+@app.get("/data", response_class=HTMLResponse)
+def pembaruan_data(request: Request):
+    nxt = SCHEDULE["next"]
+    hari = ["Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu", "Minggu"]
+    label = f"{hari[nxt.weekday()]}, {nxt:%d-%m-%Y} pukul {nxt:%H.%M} WIB" if nxt else None
+    return render(request, "data.html", st=update_data.status(), auto=AUTO_UPDATE, next_run=label)
+
+
+@app.post("/api/update")
+async def api_update():
+    """Tombol "Perbarui dari API": FRED + kurs USD/IDR Bank Indonesia."""
+    return await asyncio.to_thread(do_update, True, None, "tombol dashboard")
+
+
+@app.post("/api/upload")
+async def api_upload(seri: str = Form(...), berkas: UploadFile = File(...)):
+    """Unggah berkas CSV Investing.com untuk IHSG atau USD/IDR."""
+    if seri not in ("ihsg", "usdidr"):
+        raise HTTPException(400, "Seri harus ihsg atau usdidr")
+    content = await berkas.read()
+    try:
+        update_data.parse_investing_csv(content, seri)          # periksa format dulu
+    except Exception as e:
+        raise HTTPException(400, f"Berkas tidak dapat dibaca: {e}")
+    return await asyncio.to_thread(do_update, False, {seri: content}, f"unggah CSV {seri}")
 
 
 @app.get("/ews")
