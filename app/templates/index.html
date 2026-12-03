@@ -67,7 +67,7 @@
             {{ "WASPADA" if L.alarm else "NORMAL" }}</div>
         </div>
         <span class="rounded-full px-3 py-1 text-xs font-medium {{ 'bg-red-50 text-red-700' if up > 0 else 'bg-emerald-50 text-emerald-700' }}">
-          {{ "▲" if up > 0 else "▼" }} {{ "%+.1f"|format(up * 100) }} poin vs 5 hari lalu</span>
+          {{ "Naik" if up > 0 else "Turun" }} {{ "%.1f"|format((up * 100)|abs) }} poin dari 5 hari lalu</span>
       </div>
       <div id="gauge" style="height: 210px"></div>
       <p class="text-sm leading-relaxed text-slate-600">
@@ -87,7 +87,7 @@
     <span>Data per <b>{{ L.date }}</b>{% if data_age > 4 %} <span class="text-amber-700">(tertinggal {{ data_age }} hari)</span>{% endif %}</span>
     <span>Diperbarui setiap hari kerja setelah bursa tutup</span>
     <span>Cakupan: pasar rupiah dan saham Indonesia</span>
-    <a href="#faq" class="font-medium text-sky-700 hover:underline">Pertanyaan umum &rarr;</a>
+    <a href="#faq" class="font-medium text-sky-700 hover:underline">Lihat pertanyaan umum</a>
   </div>
 </div>
 
@@ -128,7 +128,7 @@
           <h3 class="font-semibold text-slate-900">Peluang tekanan, 6 bulan terakhir</h3>
           <p class="text-xs text-slate-500">Titik merah di dasar grafik = hari tekanan aktual. Area merah muda = di atas ambang alarm.</p>
         </div>
-        <a href="/sinyal" class="text-sm font-medium text-sky-700 hover:underline">Riwayat lengkap &rarr;</a>
+        <a href="/sinyal" class="text-sm font-medium text-sky-700 hover:underline">Lihat riwayat lengkap</a>
       </div>
       <div id="trend" style="height: 300px"></div>
     </div>
@@ -161,7 +161,7 @@
         <div class="label">{{ m.name }}</div>
         <div class="mt-1 text-xl font-semibold text-slate-900">{{ "{:,.2f}".format(m.value).replace(",", "X").replace(".", ",").replace("X", ".") }}</div>
         <div class="text-xs {{ 'text-slate-500' if m.risk == 0 else ('text-red-600' if bad else 'text-emerald-600') }}">
-          {% if m.is_pct_point %}{{ "%+.2f"|format(m.chg5) }} poin{% else %}{{ "%+.2f"|format(m.chg5 * 100) }}%{% endif %} &middot; 5 hari
+          {% if m.is_pct_point %}{{ "%+.2f"|format(m.chg5) }} poin{% else %}{{ "%+.2f"|format(m.chg5 * 100) }}%{% endif %} dalam 5 hari
         </div>
         <div id="spark-{{ m.key }}" style="height: 44px" class="mt-2"></div>
       </a>
@@ -196,7 +196,7 @@
   </div>
   <p class="mt-6 max-w-3xl text-sm text-slate-600">
     Ketiganya digabung menjadi satu angka harian, <b>Indeks Tekanan Pasar</b>. Sebuah hari disebut <b>hari tekanan</b>
-    bila indeksnya masuk 5% tertinggi dalam sejarah 2006&ndash;2019.
+    bila indeksnya masuk 5% tertinggi dalam sejarah 2006 sampai 2019.
   </p>
 </section>
 
@@ -207,53 +207,74 @@
   <p class="mt-3 max-w-3xl text-slate-600">Lima tahap dari data pasar mentah sampai status peringatan yang Anda lihat di halaman ini.</p>
   {{ timeline([
     {"ikon": "M4 6c0-1.7 3.6-3 8-3s8 1.3 8 3-3.6 3-8 3-8-1.3-8-3zM4 6v6c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6",
-     "label": "Tahap 1 · Setiap hari kerja", "judul": "Mengumpulkan data pasar", "aktif": true,
+     "label": "Tahap 1, setiap hari kerja", "judul": "Mengumpulkan data pasar", "aktif": true,
      "poin": ["Kurs USD/IDR dari Bank Indonesia dan IHSG dari bursa",
               "Indeks ketakutan pasar global (VIX), yield obligasi AS 10 tahun, indeks dolar AS, dan minyak Brent dari FRED",
               "Data global memakai nilai hari sebelumnya, karena pasar AS tutup setelah pasar Indonesia"]},
     {"ikon": "M4 19V5M4 19h16M8 15l3-4 3 2 5-6",
-     "label": "Tahap 2 · Pengolahan", "judul": "Membentuk indikator",
+     "label": "Tahap 2, pengolahan", "judul": "Membentuk indikator",
      "poin": ["Perubahan 5 dan 20 hari, tingkat gejolak (volatilitas), dan jarak IHSG dari puncak 1 tahun",
               "Setiap indikator dipakai dalam nilai hari ini dan 5 hari bursa sebelumnya",
               "Hasilnya <b>32 kandidat indikator</b>"]},
     {"ikon": "M12 3l8 4.5v9L12 21l-8-4.5v-9z M12 12l8-4.5 M12 12v9 M12 12L4 7.5",
-     "label": "Tahap 3 · Dilakukan sekali", "judul": "Memilih indikator terbaik",
+     "label": "Tahap 3, dilakukan sekali", "judul": "Memilih indikator terbaik",
      "poin": ["Dari 32 kandidat ada lebih dari 4 miliar kemungkinan kombinasi",
               "Algoritma <b>Simulated Annealing</b> dan <b>Genetic Algorithm</b> mencari kombinasi terbaik menurut kriteria BIC",
-              "Terpilih <b>" ~ (mt.n_vars|int) ~ " indikator</b>, dipelajari dari data 2006&ndash;2019"]},
+              "Terpilih <b>" ~ (mt.n_vars|int) ~ " indikator</b>, dipelajari dari data 2006 sampai 2019"]},
     {"ikon": "M4 4h16v16H4zM8 8h8M8 12h8M8 16h5",
-     "label": "Tahap 4 · Setiap hari", "judul": "Menghitung peluang tekanan",
-     "poin": ["Model regresi logistik mengubah nilai indikator hari ini menjadi peluang 0&ndash;100%",
+     "label": "Tahap 4, setiap hari", "judul": "Menghitung peluang tekanan",
+     "poin": ["Model regresi logistik mengubah nilai indikator hari ini menjadi peluang antara 0 dan 100%",
               "Yang diperkirakan: terjadinya hari tekanan dalam " ~ ews.horizon ~ " hari bursa ke depan",
               "Ditampilkan juga indikator yang paling mendorong peluang hari ini"]},
     {"ikon": "M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.9 1.9 0 0 0 3.4 0",
-     "label": "Tahap 5 · Setiap hari", "judul": "Memberi status peringatan",
-     "poin": ["Peluang di atas ambang alarm (" ~ ("%.1f"|format(ews.cutoff * 100)) ~ "%) &rarr; status <b>WASPADA</b>, di bawahnya &rarr; <b>NORMAL</b>",
+     "label": "Tahap 5, setiap hari", "judul": "Memberi status peringatan",
+     "poin": ["Peluang di atas ambang alarm (" ~ ("%.1f"|format(ews.cutoff * 100)) ~ "%) berarti status <b>WASPADA</b>, di bawahnya berarti <b>NORMAL</b>",
               "Ambang dipilih agar tekanan yang terlewat dan alarm palsu seimbang",
               "Riwayat sinyal dan ketepatannya dapat dilihat di halaman <a class='font-medium text-sky-700 underline' href='/sinyal'>Sinyal &amp; Riwayat</a>"]},
   ]) }}
 </section>
 
-<!-- ================= Mengapa penting ================= -->
-<section class="border-t border-slate-100 py-14">
-  <div class="eyebrow">Manfaat</div>
-  <h2 class="mt-2 text-3xl font-bold tracking-tight text-slate-900 lg:text-4xl">Mengapa Peringatan Dini <span class="text-sky-700">Penting</span>?</h2>
-  <div class="mt-8 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
-    {% for ic, judul, isi in [
-      ("M12 8v8M8 12h8M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z", "Investor", "Punya waktu meninjau risiko portofolio sebelum gejolak membesar."),
-      ("M3 21h18M5 21V9l7-5 7 5v12M9 21v-6h6v6", "Lembaga keuangan", "Bank dan pengelola dana dapat menyiapkan likuiditas dan lindung nilai lebih awal."),
-      ("M12 3l8 4v5c0 5-3.5 8-8 9-4.5-1-8-4-8-9V7z", "Pembuat kebijakan", "Otoritas dapat memantau gejala tekanan dan menyiapkan langkah stabilisasi."),
-      ("M3 7h18v10H3zM7 7V5h10v2M12 11v2", "Dunia usaha", "Perusahaan dengan utang atau impor dalam dolar dapat mengantisipasi lonjakan kurs."),
+<!-- ================= Mengapa penting: kartu berbalik ================= -->
+<section id="manfaat" class="border-t border-slate-100 py-16">
+  <h2 class="text-3xl font-bold tracking-tight text-slate-900 lg:text-5xl">Kenapa Peringatan Dini <span class="text-sky-700">Dibutuhkan?</span></h2>
+  <p class="mt-4 max-w-2xl text-slate-600">Tekanan di pasar keuangan jarang datang tanpa tanda. Beberapa hari lebih awal sudah cukup untuk bersiap.</p>
+
+  <div class="flip-grid mt-10 grid grid-cols-1 gap-6 sm:grid-cols-2 xl:grid-cols-4">
+    {% for warna, ic, judul, isi in [
+      ("rose", "M12 3l8 4v5c0 5-3.5 8-8 9-4.5-1-8-4-8-9V7z", "Investor",
+       "Punya waktu untuk meninjau risiko portofolio sebelum gejolak membesar."),
+      ("sky", "M3 21h18M5 21V8l7-5 7 5v13M9 21v-5h6v5M9 11h.01M15 11h.01", "Lembaga keuangan",
+       "Bank dan pengelola dana bisa menyiapkan likuiditas dan lindung nilai lebih awal."),
+      ("violet", "M3 10l9-6 9 6M5 10v9M19 10v9M9 10v9M15 10v9M3 21h18", "Pembuat kebijakan",
+       "Otoritas bisa memantau gejala tekanan dan menyiapkan langkah stabilisasi."),
+      ("emerald", "M4 8h16v12H4zM9 8V5h6v3M4 13h16", "Dunia usaha",
+       "Perusahaan dengan utang atau impor dalam dolar bisa mengantisipasi lonjakan kurs."),
     ] %}
-      <div class="rounded-2xl bg-slate-50 p-6">
-        <span class="flex h-11 w-11 items-center justify-center rounded-xl bg-sky-100 text-sky-700">
-          <svg class="h-6 w-6" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round"><path d="{{ ic }}"/></svg>
-        </span>
-        <h3 class="mt-4 font-semibold text-slate-900">{{ judul }}</h3>
-        <p class="mt-1 text-sm leading-relaxed text-slate-600">{{ isi }}</p>
+      <div class="flip" role="button" tabindex="0" aria-label="{{ judul }}">
+        <div class="flip-inner">
+          <!-- Sisi depan: penjelasan -->
+          <div class="flip-face rounded-[2rem] border border-slate-200 bg-white p-8">
+            <span class="flex h-14 w-14 items-center justify-center rounded-2xl bg-{{ warna }}-100 text-{{ warna }}-600">
+              <svg class="h-7 w-7" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round"><path d="{{ ic }}"/></svg>
+            </span>
+            <h3 class="mt-7 text-2xl font-bold leading-snug text-slate-900">{{ judul }}</h3>
+            <p class="mt-3 text-base leading-relaxed text-slate-600">{{ isi }}</p>
+          </div>
+          <!-- Sisi belakang: kartu bergaya kartu remi -->
+          <div class="flip-face flip-back relative overflow-hidden rounded-[2rem] border border-{{ warna }}-200 bg-{{ warna }}-50 p-6">
+            <div class="text-lg font-bold tracking-wide text-slate-800">{{ judul }}</div>
+            <svg class="absolute right-6 top-6 h-7 w-7 text-{{ warna }}-500" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round"><path d="{{ ic }}"/></svg>
+            <div class="flex h-40 items-center justify-center">
+              <svg class="h-20 w-20 text-{{ warna }}-600" fill="none" stroke="currentColor" stroke-width="1.6" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round"><path d="{{ ic }}"/></svg>
+            </div>
+            <svg class="absolute bottom-6 left-6 h-7 w-7 rotate-180 text-{{ warna }}-500" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round"><path d="{{ ic }}"/></svg>
+            <div class="absolute bottom-6 right-6 rotate-180 text-lg font-bold tracking-wide text-slate-800">{{ judul }}</div>
+          </div>
+        </div>
       </div>
     {% endfor %}
   </div>
+  <p class="mt-5 text-sm text-slate-400">Klik kartu untuk membaliknya.</p>
 </section>
 
 <!-- ================= Saat WASPADA ================= -->
@@ -312,7 +333,7 @@
       ("Bagaimana indikator model dipilih?",
        "Dari 32 kandidat indikator ada lebih dari 4 miliar kemungkinan kombinasi. Algoritma Simulated Annealing dan Genetic Algorithm mencari kombinasi terbaik menurut kriteria statistik BIC."),
       ("Apakah model ikut berubah setiap hari?",
-       "Tidak. Model dibuat dari data 2006–2019 dan tetap sama. Yang berubah setiap hari hanya data terbaru dan peluang yang dihitung darinya."),
+       "Tidak. Model dibuat dari data 2006 sampai 2019 dan tetap sama. Yang berubah setiap hari hanya data terbaru dan peluang yang dihitung darinya."),
       ("Siapa yang membuat situs ini?",
        "Situs ini adalah final project mata kuliah Komputasi Statistik Intensif, bukan layanan resmi lembaga pemerintah atau otoritas keuangan."),
     ] %}
@@ -331,6 +352,72 @@
 {% endblock %}
 
 {% block scripts %}
+<style>
+  /* Kartu manfaat: awalnya bertumpuk di tengah seperti setumpuk kartu (sisi belakang terlihat),
+     lalu dibagikan satu per satu ke tempatnya sambil berbalik ke sisi depan. */
+  .flip-grid { position: relative; }
+  .flip-grid:not(.siap) .flip { opacity: 0; }
+  .flip { position: relative; perspective: 1400px; cursor: pointer; outline: none; z-index: var(--z, 1);
+          transform: translate(var(--dx, 0px), var(--dy, 0px)) rotate(var(--rot, 0deg));
+          transition: transform 1s cubic-bezier(.2,.75,.2,1), opacity .4s; }
+  .flip.is-open { transform: none; }
+  .flip-inner { display: grid; transform-style: preserve-3d; transform: rotateY(180deg);
+                transition: transform .9s cubic-bezier(.2,.75,.2,1) .2s; }
+  .flip.is-open .flip-inner { transform: rotateY(0); }
+  .flip.is-open.is-turned .flip-inner { transform: rotateY(180deg); transition-delay: 0s; }
+  .flip-face { grid-area: 1 / 1; backface-visibility: hidden; -webkit-backface-visibility: hidden; }
+  .flip-back { transform: rotateY(180deg); box-shadow: 0 24px 50px -24px rgba(15,23,42,.35); }
+  .flip.is-open:hover .flip-face:not(.flip-back) { box-shadow: 0 18px 40px -24px rgba(2,132,199,.45); }
+  @media (prefers-reduced-motion: reduce) { .flip, .flip-inner { transition: none; } }
+</style>
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+  const grid = document.querySelector(".flip-grid");
+  if (!grid) return;
+  const cards = [...grid.querySelectorAll(".flip")];
+  let dibagikan = false;
+
+  // Hitung posisi tumpukan: semua kartu digeser ke tengah baris pertama, sedikit bergeser dan miring
+  function susunTumpukan() {
+    if (dibagikan) return;
+    const kecil = window.innerWidth < 640;                    // di ponsel tidak ditumpuk, hanya berbalik
+    const pusatX = grid.clientWidth / 2;
+    const pusatY = cards[0].offsetTop + cards[0].offsetHeight / 2;
+    cards.forEach((c, i) => {
+      const geser = i - (cards.length - 1) / 2;                 // tumpukan tetap di tengah
+      const dx = kecil ? 0 : pusatX - (c.offsetLeft + c.offsetWidth / 2) + geser * 34;
+      const dy = kecil ? 0 : pusatY - (c.offsetTop + c.offsetHeight / 2) + geser * 12;
+      c.style.setProperty("--dx", dx + "px");
+      c.style.setProperty("--dy", dy + "px");
+      c.style.setProperty("--rot", (kecil ? 0 : -10 + i * 6) + "deg");
+      c.style.setProperty("--z", cards.length - i);           // kartu pertama paling atas
+    });
+    grid.classList.add("siap");
+  }
+
+  // Bagikan kartu satu per satu, mulai dari kartu teratas
+  function bagikan() {
+    dibagikan = true;
+    cards.forEach((c, i) => setTimeout(() => c.classList.add("is-open"), 250 + i * 320));
+  }
+
+  susunTumpukan();
+  window.addEventListener("resize", susunTumpukan);
+  if ("IntersectionObserver" in window) {
+    const io = new IntersectionObserver(entries => {
+      if (entries.some(e => e.isIntersecting)) { setTimeout(bagikan, 900); io.disconnect(); }
+    }, { threshold: 0.5 });
+    io.observe(grid);
+  } else { bagikan(); }
+
+  // Setelah dibagikan, klik kartu untuk membaliknya
+  cards.forEach(c => {
+    const balik = () => { if (c.classList.contains("is-open")) c.classList.toggle("is-turned"); };
+    c.addEventListener("click", balik);
+    c.addEventListener("keydown", ev => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); balik(); } });
+  });
+});
+</script>
 <style>
   /* Keadaan awal: abu-biru pudar. .is-active = sudah dilewati, .is-current = sedang dibaca */
   .tl-icon, .tl-card { transition: all .35s ease; }
