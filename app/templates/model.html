@@ -27,6 +27,45 @@
     <div class="text-xs text-slate-500">terpilih &middot; penuh {{ "%.2f"|format(bic_full) }} &middot; kosong {{ "%.2f"|format(bic_empty) }}</div></div>
 </div>
 
+<!-- ALUR-SELEKSI: bagaimana indikator EWS dipilih -->
+<section class="card mt-6 p-6">
+  <h2 class="text-lg font-semibold text-slate-900">Bagaimana indikator EWS dipilih</h2>
+  <p class="mt-1 max-w-3xl text-sm text-slate-500">
+    Seleksi variabel dilakukan sekali pada tahap eksperimen. Model EWS di menu Pemantauan memakai hasil akhirnya.
+  </p>
+  <ol class="mt-5 grid grid-cols-1 gap-3 md:grid-cols-5">
+    {% for no, judul, isi, berkas in [
+      ("1", "Kandidat", "16 indikator pasar &times; nilai hari ini dan 5 hari bursa lalu = <b>32 kandidat</b>, sehingga ada 2<sup>32</sup> &asymp; 4,3 miliar kombinasi.", "prepare_data.py"),
+      ("2", "Penilaian", "Setiap kombinasi dinilai: estimasi logit di data 2006&ndash;2019, lalu hitung <b>BIC</b>. Pas dengan data tetapi tidak berlebihan variabel = BIC kecil.", "model.py"),
+      ("3", "Pencarian", "<b>Simulated Annealing</b> dan <b>Genetic Algorithm</b> mencari kombinasi dengan BIC terkecil tanpa mencoba semuanya.", "sa.py, ga.py"),
+      ("4", "Replikasi", "Masing-masing dijalankan <b>30 kali</b> dengan anggaran evaluasi yang sama. Kombinasi dengan BIC terkecil dari semua run dipilih.", "compare.py"),
+      ("5", "Dipakai EWS", "Logit diestimasi ulang dengan indikator terpilih, lalu menghasilkan <b>peluang tekanan harian</b> dan status alarm.", "ews_service.py"),
+    ] %}
+      <li class="relative rounded-xl bg-slate-50 p-4">
+        <div class="flex items-center gap-2">
+          <span class="flex h-7 w-7 items-center justify-center rounded-full bg-sky-100 text-xs font-bold text-sky-700">{{ no }}</span>
+          <span class="font-semibold text-slate-900">{{ judul }}</span>
+        </div>
+        <p class="mt-2 text-sm leading-relaxed text-slate-600">{{ isi|safe }}</p>
+        <code class="mt-2 inline-block rounded bg-white px-1.5 py-0.5 text-[11px] text-slate-500 ring-1 ring-slate-200">{{ berkas }}</code>
+        {% if not loop.last %}<span class="absolute -right-2.5 top-1/2 hidden -translate-y-1/2 text-slate-300 md:block">&#9654;</span>{% endif %}
+      </li>
+    {% endfor %}
+  </ol>
+
+  <div class="mt-6">
+    <div class="text-sm font-medium text-slate-700">
+      Hasil seleksi: {{ ews.coefs|length }} dari {{ k }} kandidat
+      {% if best %}<span class="font-normal text-slate-500">&middot; BIC {{ "%.2f"|format(best.bic) }} &middot; dicapai {{ "%.0f"|format(best.success_rate * 100) }}% dari {{ best.n_runs }} run SA &amp; GA</span>{% endif %}
+    </div>
+    <div class="mt-3 flex flex-wrap gap-2">
+      {% for c in ews.coefs|sort(attribute="variabel") %}
+        <span title="{{ c.variabel }}" class="rounded-lg bg-sky-50 px-2.5 py-1 text-xs text-sky-800 ring-1 ring-sky-200">{{ c.label }}</span>
+      {% endfor %}
+    </div>
+  </div>
+</section>
+
 <div class="mt-6 grid grid-cols-1 gap-6 xl:grid-cols-5">
   <!-- Kinerja -->
   <div class="card p-5 xl:col-span-2">
