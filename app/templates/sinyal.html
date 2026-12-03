@@ -1,0 +1,120 @@
+{% extends "base.html" %}
+{% block title %}Sinyal & Riwayat{% endblock %}
+{% block crumb %}Pemantauan EWS / <b class="text-slate-700">Sinyal &amp; Riwayat</b>{% endblock %}
+
+{% block content %}
+{% set hit = ews.episodes | selectattr("terdeteksi") | list %}
+<h1 class="text-2xl font-semibold tracking-tight text-slate-900">Sinyal &amp; Riwayat</h1>
+<p class="mt-1 text-slate-500">
+  Peluang tekanan harian sejak 2020 (periode di luar data estimasi model) dan seberapa sering alarm menyala sebelum tekanan terjadi.
+</p>
+
+<!-- Ringkasan kinerja peringatan -->
+<div class="mt-6 grid grid-cols-2 gap-4 lg:grid-cols-4">
+  <div class="card p-5">
+    <div class="label">Episode terdeteksi lebih awal</div>
+    <div class="mt-1 text-3xl font-semibold text-slate-900">{{ hit|length }} <span class="text-lg text-slate-400">/ {{ ews.episodes|length }}</span></div>
+    <div class="text-xs text-slate-500">alarm dalam {{ ews.horizon }} hari bursa sebelum tekanan</div>
+  </div>
+  <div class="card p-5">
+    <div class="label">Tekanan yang tertangkap</div>
+    <div class="mt-1 text-3xl font-semibold text-slate-900">{{ "%.0f"|format(ews.metrics.terpilih.sensitivitas * 100) }}%</div>
+    <div class="text-xs text-slate-500">hari menjelang tekanan yang diberi alarm</div>
+  </div>
+  <div class="card p-5">
+    <div class="label">Alarm yang tepat</div>
+    <div class="mt-1 text-3xl font-semibold text-slate-900">{{ "%.0f"|format(ews.metrics.terpilih.presisi * 100) }}%</div>
+    <div class="text-xs text-slate-500">alarm yang memang diikuti tekanan</div>
+  </div>
+  <div class="card p-5">
+    <div class="label">Hari normal tanpa alarm</div>
+    <div class="mt-1 text-3xl font-semibold text-slate-900">{{ "%.0f"|format(ews.metrics.terpilih.spesifisitas * 100) }}%</div>
+    <div class="text-xs text-slate-500">alarm palsu {{ "%.0f"|format((1 - ews.metrics.terpilih.spesifisitas) * 100) }}%</div>
+  </div>
+</div>
+
+<!-- Grafik peluang + ITP, dengan penggeser periode -->
+<div class="card mt-6 p-5">
+  <div class="flex flex-wrap items-center justify-between gap-3">
+    <h2 class="font-semibold text-slate-900">Peluang tekanan dan Indeks Tekanan Pasar</h2>
+    <div class="flex gap-1 text-xs" x-data>
+      {% for label, n in [("3 bln", 63), ("1 thn", 250), ("3 thn", 750), ("Semua", 0)] %}
+        <button onclick="zoomTo({{ n }})" class="rounded-md px-2.5 py-1 ring-1 ring-slate-200 hover:bg-slate-50">{{ label }}</button>
+      {% endfor %}
+    </div>
+  </div>
+  <div id="chart" style="height: 520px"></div>
+</div>
+
+<!-- Tabel episode -->
+<div class="card mt-6 overflow-hidden">
+  <div class="border-b border-slate-100 px-5 py-4">
+    <h2 class="font-semibold text-slate-900">Episode tekanan sejak 2020</h2>
+    <p class="text-xs text-slate-500">Hari tekanan yang berjarak &le; 20 hari bursa digabung menjadi satu episode.</p>
+  </div>
+  <table class="w-full text-sm">
+    <thead class="bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500">
+      <tr><th class="px-5 py-3">Periode</th><th class="px-5 py-3 text-right">Hari tekanan</th>
+          <th class="px-5 py-3">Peringatan dini</th><th class="px-5 py-3 text-right">Jarak alarm</th></tr>
+    </thead>
+    <tbody class="divide-y divide-slate-100">
+      {% for e in ews.episodes %}
+        <tr class="hover:bg-slate-50">
+          <td class="px-5 py-3 font-medium text-slate-700">{{ e.mulai }}{% if e.selesai != e.mulai %} &ndash; {{ e.selesai }}{% endif %}</td>
+          <td class="px-5 py-3 text-right">{{ e.hari_tekanan }}</td>
+          <td class="px-5 py-3">
+            {% if e.terdeteksi %}
+              <span class="rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-medium text-emerald-700 ring-1 ring-emerald-200">Alarm menyala lebih awal</span>
+            {% else %}
+              <span class="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-600 ring-1 ring-slate-200">Tidak didahului alarm</span>
+            {% endif %}
+          </td>
+          <td class="px-5 py-3 text-right text-slate-600">{{ (e.hari_lebih_awal ~ " hari bursa sebelumnya") if e.terdeteksi else "-" }}</td>
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const E = {{ ews | tojson }};
+const S = E.series, cut = E.cutoff, n = S.dates.length;
+const chart = echarts.init(document.getElementById("chart"));
+chart.setOption({
+  tooltip: { trigger: "axis", axisPointer: { type: "cross", link: [{ xAxisIndex: "all" }] } },
+  axisPointer: { link: [{ xAxisIndex: "all" }] },
+  legend: { top: 0, data: ["peluang tekanan", "hari tekanan", "Indeks Tekanan Pasar"] },
+  grid: [{ left: 55, right: 20, top: 35, height: "50%" }, { left: 55, right: 20, top: "68%", height: "20%" }],
+  xAxis: [
+    { type: "category", data: S.dates, gridIndex: 0, axisLabel: { show: false } },
+    { type: "category", data: S.dates, gridIndex: 1 },
+  ],
+  yAxis: [
+    { type: "value", gridIndex: 0, min: 0, max: 1, axisLabel: { formatter: v => Math.round(v * 100) + "%" }, splitLine: { lineStyle: { color: "#f1f5f9" } } },
+    { type: "value", gridIndex: 1, name: "ITP", splitLine: { lineStyle: { color: "#f1f5f9" } } },
+  ],
+  dataZoom: [{ type: "slider", xAxisIndex: [0, 1], bottom: 5, start: 100 - 250 / n * 100, end: 100 },
+             { type: "inside", xAxisIndex: [0, 1] }],
+  series: [
+    { name: "peluang tekanan", type: "line", showSymbol: false, data: S.p, color: "#0284c7", lineStyle: { width: 1.4 },
+      areaStyle: { opacity: 0.1 }, tooltip: { valueFormatter: v => pct(v) },
+      markLine: { symbol: "none", lineStyle: { type: "dashed", color: "#f59e0b" },
+                  label: { position: "insideEndTop", formatter: "ambang alarm" }, data: [{ yAxis: cut }] },
+      markArea: { silent: true, itemStyle: { color: "rgba(220,38,38,0.06)" }, data: [[{ yAxis: cut }, { yAxis: 1 }]] } },
+    { name: "hari tekanan", type: "scatter", symbolSize: 5, itemStyle: { color: "#dc2626" },
+      data: S.stress.map((s, i) => (s ? [S.dates[i], 0] : null)).filter(Boolean), tooltip: { show: false } },
+    { name: "Indeks Tekanan Pasar", type: "line", xAxisIndex: 1, yAxisIndex: 1, showSymbol: false, data: S.itp,
+      color: "#7c3aed", lineStyle: { width: 1 }, tooltip: { valueFormatter: v => fmt(v, 2) },
+      markLine: { symbol: "none", lineStyle: { type: "dashed", color: "#dc2626" }, label: { position: "insideEndTop", formatter: "ambang tekanan" },
+                  data: [{ yAxis: E.itp_threshold }] } },
+  ],
+});
+
+// Tombol periode: 0 = semua data
+function zoomTo(days) {
+  chart.dispatchAction({ type: "dataZoom", start: days ? Math.max(0, 100 - days / n * 100) : 0, end: 100 });
+}
+</script>
+{% endblock %}

@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% block title %}Indikator Pasar{% endblock %}
+{% block crumb %}Pemantauan EWS / <b class="text-slate-700">Indikator Pasar</b>{% endblock %}
+
+{% block content %}
+<h1 class="text-2xl font-semibold tracking-tight text-slate-900">Indikator Pasar</h1>
+<p class="mt-1 text-slate-500">
+  Data pasar domestik dan global yang menjadi bahan model peringatan. Warna mengikuti arah risiko:
+  merah = pergerakan yang biasanya menambah tekanan bagi pasar Indonesia.
+</p>
+
+<div class="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-2 2xl:grid-cols-3">
+  {% for m in market %}
+    {% set bad5 = (m.chg5 * m.risk) > 0 %}
+    {% set bad20 = (m.chg20 * m.risk) > 0 %}
+    <div class="card p-5">
+      <div class="flex items-start justify-between gap-3">
+        <div>
+          <div class="label">{{ m.name }}</div>
+          <div class="mt-1 text-3xl font-semibold text-slate-900">
+            {{ "{:,.2f}".format(m.value).replace(",", "X").replace(".", ",").replace("X", ".") }}
+            <span class="text-sm font-normal text-slate-400">{{ m.unit }}</span>
+          </div>
+          <div class="text-xs text-slate-400">per {{ m.date }}</div>
+        </div>
+        <div class="space-y-1 text-right text-sm">
+          {% for label, v, bad in [("5 hari", m.chg5, bad5), ("20 hari", m.chg20, bad20)] %}
+            <div>
+              <span class="text-slate-400">{{ label }}</span>
+              <span class="ml-1 font-medium {{ 'text-slate-600' if m.risk == 0 else ('text-red-600' if bad else 'text-emerald-600') }}">
+                {% if m.is_pct_point %}{{ "%+.2f"|format(v) }} poin{% else %}{{ "%+.2f"|format(v * 100) }}%{% endif %}
+              </span>
+            </div>
+          {% endfor %}
+        </div>
+      </div>
+      <div id="chart-{{ m.key }}" style="height: 200px" class="mt-3"></div>
+      <div class="mt-1 flex justify-between text-xs text-slate-400">
+        <span>terendah 1 thn: {{ "%.2f"|format(m.min_1y) }}</span>
+        <span>tertinggi 1 thn: {{ "%.2f"|format(m.max_1y) }}</span>
+      </div>
+    </div>
+  {% endfor %}
+</div>
+
+<div class="card mt-6 p-5 text-sm text-slate-600">
+  <b class="text-slate-800">Sumber data.</b> Kurs USD/IDR dan IHSG: Investing.com. VIX, yield obligasi AS 10 tahun,
+  indeks dolar AS (broad), dan minyak Brent: FRED, Federal Reserve Bank of St. Louis.
+  Data global dipakai dengan jeda satu hari (nilai hari sebelumnya) karena pasar AS tutup setelah pasar Indonesia.
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const M = {{ market | tojson }};
+for (const m of M) {
+  const bad = m.chg20 * m.risk > 0;
+  const color = m.risk === 0 ? "#475569" : (bad ? "#dc2626" : "#059669");
+  echarts.init(document.getElementById("chart-" + m.key)).setOption({
+    tooltip: { trigger: "axis", valueFormatter: v => fmt(v, 2) },
+    grid: { left: 50, right: 10, top: 10, bottom: 25 },
+    xAxis: { type: "category", data: m.series.map(r => r[0]), axisLabel: { color: "#94a3b8" },
+             axisLine: { lineStyle: { color: "#e2e8f0" } } },
+    yAxis: { type: "value", scale: true, axisLabel: { color: "#94a3b8" }, splitLine: { lineStyle: { color: "#f1f5f9" } } },
+    series: [{ name: m.name, type: "line", showSymbol: false, data: m.series.map(r => r[1]),
+               lineStyle: { width: 1.6, color }, areaStyle: { color, opacity: 0.07 } }],
+  });
+}
+</script>
+{% endblock %}

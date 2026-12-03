@@ -1,131 +1,105 @@
 """
 app/main.py
-Tahap 9: dashboard web (FastAPI).
+Rute (URL) aplikasi web EWS + laboratorium model SA & GA (FastAPI).
 
-Padanan dengan Laravel:
-  - @app.get("/")            ~ Route::get('/', ...) di routes/web.php
-  - fungsi di bawah decorator ~ method controller
-  - templates/*.html (Jinja2) ~ resources/views/*.blade.php
-  - {% extends "base.html" %} ~ @extends('layouts.app')
+Susunan berkas, dengan padanan Laravel:
+  - app/core.py         data & model bersama          ~ app/Models
+  - app/ews_service.py  logika peringatan dini        ~ app/Services
+  - app/main.py         rute + "controller" (berkas ini) ~ routes/web.php + Controllers
+  - app/templates/      tampilan (Jinja2)             ~ resources/views (Blade)
+
+Menu dibagi dua kelompok:
+  1. Pemantauan EWS      : untuk pengguna EWS (ringkasan, sinyal & riwayat, indikator pasar)
+  2. Model & Metodologi  : untuk memahami bagaimana model dibangun (SA, GA, perbandingan, dst.)
 
 Cara menjalankan (dari folder proyek):
     uvicorn app.main:app --reload
 lalu buka http://127.0.0.1:8000
 """
 
-import json
 import math
-import sys
 import threading
 from functools import lru_cache
-from pathlib import Path
 
 import numpy as np
 import pandas as pd
 from fastapi import FastAPI, Request
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel, Field
 
-PROJECT_DIR = Path(__file__).resolve().parent.parent
-APP_DIR = PROJECT_DIR / "app"
-RESULTS_DIR = PROJECT_DIR / "results"
-sys.path.insert(0, str(PROJECT_DIR / "src"))     # agar modul di src/ (model, sa, ga) bisa diimpor
-from model import (DATA_FILE, BICObjective, auc, choose_cutoff,  # noqa: E402
-                   classify_metrics, fit_logit, load_dataset, predict_proba)
-from ga import DEFAULT_PARAMS as GA_DEFAULTS, run_ga  # noqa: E402
-from sa import DEFAULT_PARAMS as SA_DEFAULTS, run_sa  # noqa: E402
+from app.core import APP_DIR, RESULTS_DIR, evaluate_solution, get_best_solution, get_data, records
+from app.ews_service import get_ews, get_market
+from ga import DEFAULT_PARAMS as GA_DEFAULTS, run_ga
+from sa import DEFAULT_PARAMS as SA_DEFAULTS, run_sa
 
-HORIZON_DAYS = 10    # sama dengan HORIZON di prepare_data.py: target = tekanan dalam 10 hari bursa ke depan
-
-app = FastAPI(title="Dashboard SA & GA - Seleksi Variabel EWS")
+app = FastAPI(title="EWS Tekanan Pasar Keuangan Indonesia")
 app.mount("/static", StaticFiles(directory=APP_DIR / "static"), name="static")
 templates = Jinja2Templates(directory=APP_DIR / "templates")
-
-
-# ----------------------------------------------------------------------
-# Data dimuat SEKALI lalu disimpan di memori (lru_cache), agar setiap
-# halaman tidak membaca ulang CSV -> aplikasi tetap cepat saat demo.
-# ----------------------------------------------------------------------
-@lru_cache
-def get_data() -> dict:
-    d = load_dataset()
-    k = len(d["names"])
-    obj = BICObjective(d["X_train"], d["y_train"])
-    d["k"] = k
-    d["bic_empty"] = obj(np.zeros(k, dtype=int))
-    d["bic_full"] = obj(np.ones(k, dtype=int))
-    d["objective"] = obj                          # dipakai lagi oleh halaman SA/GA (cache BIC)
-    return d
-
-
-@lru_cache
-def get_best_solution() -> dict | None:
-    """Solusi terbaik dari tahap perbandingan (results/compare_runs.csv), bila sudah ada."""
-    f = RESULTS_DIR / "compare_runs.csv"
-    if not f.exists():
-        return None
-    runs = pd.read_csv(f, dtype={"solution": str})
-    best = runs.loc[runs["bic"].idxmin()]
-    names = get_data()["names"]
-    chosen = [names[j] for j, bit in enumerate(best["solution"]) if bit == "1"]
-    return {"bic": float(best["bic"]), "variables": chosen,
-            "n_runs": len(runs), "success_rate": float(runs["success"].mean())}
-
-
-def evaluate_solution(s: np.ndarray) -> dict:
-    """Estimasi ulang logit dengan variabel terpilih, lalu ukur kinerjanya di data uji
-    (cara yang sama dengan sa.py/ga.py: ambang alarm dipilih di data latih)."""
-    d = get_data()
-    idx = np.flatnonzero(s)
-    beta, _ = fit_logit(d["X_train"][:, idx], d["y_train"])
-    p_tr = predict_proba(beta, d["X_train"][:, idx])
-    p_te = predict_proba(beta, d["X_test"][:, idx])
-    c = choose_cutoff(d["y_train"], p_tr)
-    m = classify_metrics(d["y_test"], p_te, c)
-    return {"variables": [d["names"][j] for j in idx],
-            "auc_train": auc(d["y_train"], p_tr), "auc_test": auc(d["y_test"], p_te),
-            "cutoff": c, **{key: float(v) for key, v in m.items()}}
-
 
 # Satu run SA/GA dijalankan bergantian (kunci), agar penghitung evaluasi
 # pada objek BIC bersama tidak tercampur bila tombol ditekan dua kali.
 RUN_LOCK = threading.Lock()
 
-
-# Menu navigasi: (alamat, label). Halaman yang belum dibuat ditandai 'siap=False'.
+# Menu: (judul kelompok, [(alamat, label, ikon), ...]). Ikon digambar di base.html.
 MENU = [
-    ("/", "Beranda", True),
-    ("/sa", "Simulated Annealing", True),
-    ("/ga", "Genetic Algorithm", True),
-    ("/perbandingan", "Perbandingan", True),
-    ("/parameter", "Parameter & Skenario", True),
-    ("/ews", "Hasil EWS", True),
-    ("/panduan", "Panduan", True),
+    ("Pemantauan EWS", [
+        ("/", "Ringkasan", "home"),
+        ("/sinyal", "Sinyal & Riwayat", "pulse"),
+        ("/indikator", "Indikator Pasar", "chart"),
+    ]),
+    ("Model & Metodologi", [
+        ("/model", "Model Peringatan", "cube"),
+        ("/sa", "Simulated Annealing", "flame"),
+        ("/ga", "Genetic Algorithm", "dna"),
+        ("/perbandingan", "Perbandingan SA vs GA", "scale"),
+        ("/parameter", "Parameter & Skenario", "sliders"),
+        ("/panduan", "Panduan", "book"),
+    ]),
 ]
 
 
 def render(request: Request, template: str, **context) -> HTMLResponse:
-    """Pembantu kecil: kirim menu + data halaman ke template (mirip view('...', [...]) di Laravel)."""
-    return templates.TemplateResponse(request, template, {"menu": MENU, "path": request.url.path, **context})
+    """Kirim menu, status EWS terkini (untuk bilah atas), dan data halaman ke template."""
+    latest = get_ews()["latest"]
+    return templates.TemplateResponse(request, template, {
+        "menu": MENU, "path": request.url.path, "status": latest, **context})
 
 
 # ======================================================================
-# Halaman
+# 1. Pemantauan EWS
 # ======================================================================
 @app.get("/", response_class=HTMLResponse)
-def beranda(request: Request):
+def ringkasan(request: Request):
+    return render(request, "index.html", ews=get_ews(), market=get_market())
+
+
+@app.get("/sinyal", response_class=HTMLResponse)
+def sinyal(request: Request):
+    return render(request, "sinyal.html", ews=get_ews())
+
+
+@app.get("/indikator", response_class=HTMLResponse)
+def indikator(request: Request):
+    return render(request, "indikator.html", market=get_market())
+
+
+@app.get("/ews")
+def ews_lama():
+    """Alamat lama /ews diarahkan ke halaman baru."""
+    return RedirectResponse("/sinyal")
+
+
+# ======================================================================
+# 2. Model & Metodologi
+# ======================================================================
+@app.get("/model", response_class=HTMLResponse)
+def model_peringatan(request: Request):
     d = get_data()
-    return render(
-        request, "index.html",
-        k=d["k"],
-        n_models=2 ** d["k"],
-        n_train=len(d["y_train"]), n_test=len(d["y_test"]),
-        rate_train=float(d["y_train"].mean()),
-        bic_empty=d["bic_empty"], bic_full=d["bic_full"],
-        best=get_best_solution(),
-    )
+    return render(request, "model.html", ews=get_ews(), best=get_best_solution(),
+                  k=d["k"], n_models=2 ** d["k"], n_train=len(d["y_train"]), n_test=len(d["y_test"]),
+                  rate_train=float(d["y_train"].mean()), bic_empty=d["bic_empty"], bic_full=d["bic_full"])
 
 
 # ----------------------------------------------------------------------
@@ -218,11 +192,6 @@ def api_ga(params: GAParams):
 # ----------------------------------------------------------------------
 # Hasil tersimpan (tahap 6-8): dibaca dari results/*.csv, tidak dihitung ulang
 # ----------------------------------------------------------------------
-def records(df: pd.DataFrame) -> list[dict]:
-    """DataFrame -> list of dict yang aman untuk JSON (angka numpy diubah ke angka biasa)."""
-    return json.loads(df.to_json(orient="records"))
-
-
 def box_stats(values) -> list[float]:
     """Lima angka untuk diagram kotak: minimum, Q1, median, Q3, maksimum."""
     return [float(v) for v in np.percentile(values, [0, 25, 50, 75, 100])]
@@ -283,82 +252,6 @@ def halaman_perbandingan(request: Request):
 @app.get("/parameter", response_class=HTMLResponse)
 def halaman_parameter(request: Request):
     return render(request, "parameter.html", data=get_param_results())
-
-
-# ----------------------------------------------------------------------
-# Hasil EWS: model terpilih SA/GA dipakai sebagai sistem peringatan dini
-# ----------------------------------------------------------------------
-def fit_and_score(cols: np.ndarray) -> dict:
-    """Estimasi logit di data latih dengan kolom terpilih, lalu hitung peluang & metrik."""
-    d = get_data()
-    beta, _ = fit_logit(d["X_train"][:, cols], d["y_train"])
-    p_tr = predict_proba(beta, d["X_train"][:, cols])
-    p_te = predict_proba(beta, d["X_test"][:, cols])
-    p_new = predict_proba(beta, d["X_latest"][:, cols])
-    c = choose_cutoff(d["y_train"], p_tr)
-    m = classify_metrics(d["y_test"], p_te, c)
-    return {"beta": beta, "p_test": p_te, "p_latest": p_new, "cutoff": c, "n_vars": len(cols),
-            "auc_train": auc(d["y_train"], p_tr), "auc_test": auc(d["y_test"], p_te),
-            **{key: float(v) for key, v in m.items()}}
-
-
-def stress_episodes(stress: np.ndarray, alarm: np.ndarray, dates, gap: int = 20) -> list[dict]:
-    """Kelompokkan hari tekanan menjadi episode (jeda > gap hari bursa = episode baru), lalu cek
-    apakah ada alarm dalam HORIZON_DAYS hari bursa SEBELUM episode dimulai (peringatan dini)."""
-    pos = np.flatnonzero(stress == 1)
-    if len(pos) == 0:
-        return []
-    groups, start = [], pos[0]
-    for a, b in zip(pos[:-1], pos[1:]):
-        if b - a > gap:
-            groups.append((start, a)); start = b
-    groups.append((start, pos[-1]))
-    out = []
-    for s, e in groups:
-        window = np.flatnonzero(alarm[max(0, s - HORIZON_DAYS):s])
-        lead = int(min(s, HORIZON_DAYS) - window[0]) if len(window) else 0
-        out.append({"mulai": str(dates[s].date()), "selesai": str(dates[e].date()),
-                    "hari_tekanan": int(stress[s:e + 1].sum()),
-                    "terdeteksi": bool(len(window)), "hari_lebih_awal": lead})
-    return out
-
-
-@lru_cache
-def get_ews() -> dict:
-    d = get_data()
-    df = pd.read_csv(DATA_FILE, parse_dates=["date"], index_col="date")
-    best = get_best_solution()
-    names = d["names"]
-    sel = np.array([names.index(v) for v in best["variables"]]) if best else np.arange(d["k"])
-    chosen, full = fit_and_score(sel), fit_and_score(np.arange(d["k"]))
-
-    stress_test = df.loc[d["dates_test"], "stress"].to_numpy()
-    alarm = chosen["p_test"] >= chosen["cutoff"]
-    episodes = stress_episodes(stress_test, alarm, d["dates_test"])
-
-    coefs = sorted(({"variabel": names[j], "beta": float(b)} for j, b in zip(sel, chosen["beta"][1:])),
-                   key=lambda r: abs(r["beta"]), reverse=True)
-    p_last = float(chosen["p_latest"][-1])
-    metric_keys = ["n_vars", "auc_train", "auc_test", "cutoff", "sensitivitas", "spesifisitas", "presisi"]
-    return {
-        "from_search": best is not None,
-        "metrics": {"terpilih": {k: float(chosen[k]) for k in metric_keys},
-                    "penuh": {k: float(full[k]) for k in metric_keys}},
-        "series": {"dates": [str(x.date()) for x in d["dates_test"]] + [str(x.date()) for x in d["dates_latest"]],
-                   "p": [float(v) for v in np.concatenate([chosen["p_test"], chosen["p_latest"]])],
-                   "stress": [int(v) for v in df.loc[d["dates_test"], "stress"]] + [int(v) for v in df.loc[d["dates_latest"], "stress"]],
-                   "n_test": len(d["dates_test"])},
-        "coefs": coefs, "episodes": episodes,
-        "latest": {"date": str(d["dates_latest"][-1].date()), "p": p_last, "cutoff": chosen["cutoff"],
-                   "alarm": p_last >= chosen["cutoff"],
-                   "recent": [{"date": str(x.date()), "p": float(v)} for x, v in zip(d["dates_latest"], chosen["p_latest"])]},
-        "horizon": HORIZON_DAYS,
-    }
-
-
-@app.get("/ews", response_class=HTMLResponse)
-def halaman_ews(request: Request):
-    return render(request, "ews.html", data=get_ews())
 
 
 @app.get("/panduan", response_class=HTMLResponse)

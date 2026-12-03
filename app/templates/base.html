@@ -3,40 +3,99 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{% block title %}Dashboard SA & GA{% endblock %}</title>
-  <!-- Tailwind (gaya), Alpine.js (interaksi kecil), ECharts (grafik) -->
-  <script src="https://cdn.tailwindcss.com"></script>
-  <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.1/dist/cdn.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js"></script>
+  <title>{% block title %}EWS Pasar Keuangan{% endblock %} &middot; EWS Indonesia</title>
+  <!-- Pustaka disimpan lokal di app/static agar aplikasi tetap jalan tanpa internet -->
+  <script src="/static/tailwind.js"></script>
+  <script defer src="/static/alpine.min.js"></script>
+  <script src="/static/echarts.min.js"></script>
+  <style>
+    body { font-feature-settings: "tnum"; }            /* angka sama lebar: rapi di tabel & kartu */
+    .card { background: #fff; border: 1px solid #e2e8f0; border-radius: 0.875rem; box-shadow: 0 1px 2px rgba(15,23,42,.04); }
+    .label { font-size: .72rem; letter-spacing: .05em; text-transform: uppercase; color: #64748b; font-weight: 600; }
+  </style>
 </head>
-<body class="bg-slate-50 text-slate-800">
+
+{# Ikon garis sederhana untuk menu #}
+{% macro icon(name) -%}
+<svg class="h-[18px] w-[18px] shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round">
+  {%- if name == "home" %}<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>
+  {%- elif name == "pulse" %}<path d="M3 12h4l3-8 4 16 3-8h4"/>
+  {%- elif name == "chart" %}<path d="M4 19V5M4 19h16M8 15l3-4 3 2 5-6"/>
+  {%- elif name == "cube" %}<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z M12 12l8-4.5 M12 12v9 M12 12L4 7.5"/>
+  {%- elif name == "flame" %}<path d="M12 21c-4 0-6-2.7-6-6 0-4 4-6 4-10 3 2 8 5.5 8 10 0 3.3-2 6-6 6z"/>
+  {%- elif name == "dna" %}<path d="M7 3c0 6 10 6 10 12s-10 3-10 6 M17 3c0 6-10 6-10 12 M8 7h8 M8 17h8"/>
+  {%- elif name == "scale" %}<path d="M12 4v16 M5 8h14 M5 8l-3 6a3 3 0 0 0 6 0z M19 8l-3 6a3 3 0 0 0 6 0z M8 20h8"/>
+  {%- elif name == "sliders" %}<path d="M4 6h10 M18 6h2 M4 12h4 M12 12h8 M4 18h12 M20 18h0 M16 4v4 M10 10v4 M18 16v4"/>
+  {%- elif name == "book" %}<path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z M19 19v2H6"/>
+  {%- endif %}
+</svg>
+{%- endmacro %}
+
+<body class="bg-slate-100 text-slate-800 antialiased">
 <div class="flex min-h-screen">
 
-  <!-- Sidebar: mirip layout utama di Laravel -->
-  <aside class="w-60 shrink-0 bg-slate-900 text-slate-200">
-    <div class="px-5 py-6 border-b border-slate-700">
-      <div class="text-lg font-semibold text-white">SA &amp; GA</div>
-      <div class="text-xs text-slate-400">Seleksi variabel regresi logistik<br>EWS tekanan pasar keuangan</div>
+  <!-- ================= Sidebar ================= -->
+  <aside class="sticky top-0 flex h-screen w-64 shrink-0 flex-col bg-slate-950 text-slate-300">
+    <div class="flex items-center gap-3 px-5 py-6">
+      <div class="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-sky-500 to-indigo-600 text-white">
+        {{ icon("pulse") }}
+      </div>
+      <div>
+        <div class="font-semibold leading-tight text-white">EWS Indonesia</div>
+        <div class="text-xs text-slate-400">Tekanan pasar keuangan</div>
+      </div>
     </div>
-    <nav class="py-3">
-      {% for url, label, ready in menu %}
-        {% if ready %}
+
+    <nav class="flex-1 overflow-y-auto px-3 pb-6">
+      {% for section, items in menu %}
+        <div class="mb-2 mt-5 px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-500">{{ section }}</div>
+        {% for url, label, ic in items %}
           <a href="{{ url }}"
-             class="block px-5 py-2 text-sm {{ 'bg-slate-700 text-white' if path == url else 'hover:bg-slate-800' }}">
-            {{ label }}</a>
-        {% else %}
-          <span class="block px-5 py-2 text-sm text-slate-500 cursor-not-allowed">
-            {{ label }} <span class="text-[10px] uppercase">segera</span></span>
-        {% endif %}
+             class="mb-0.5 flex items-center gap-3 rounded-lg px-3 py-2 text-sm transition
+                    {{ 'bg-white/10 text-white' if path == url else 'hover:bg-white/5 hover:text-white' }}">
+            {{ icon(ic) }}<span>{{ label }}</span>
+          </a>
+        {% endfor %}
       {% endfor %}
     </nav>
+
+    <div class="border-t border-white/10 px-5 py-4 text-xs text-slate-500">
+      Model logit + seleksi variabel<br>Simulated Annealing &amp; Genetic Algorithm
+    </div>
   </aside>
 
-  {# Isi halaman: diisi oleh template anak lewat blok "content" (mirip @yield di Blade) #}
-  <main class="flex-1 p-8">
-    {% block content %}{% endblock %}
-  </main>
+  <!-- ================= Isi ================= -->
+  <div class="flex min-w-0 flex-1 flex-col">
+    <!-- Bilah atas: tanggal data & status EWS tampil di semua halaman -->
+    <header class="sticky top-0 z-10 flex items-center justify-between border-b border-slate-200 bg-white/80 px-8 py-3 backdrop-blur">
+      <div class="text-sm text-slate-500">{% block crumb %}{% endblock %}</div>
+      <div class="flex items-center gap-3 text-sm">
+        <span class="text-slate-500">Data per <b class="text-slate-700">{{ status.date }}</b></span>
+        <a href="/" class="flex items-center gap-2 rounded-full px-3 py-1 font-medium
+                  {{ 'bg-red-50 text-red-700 ring-1 ring-red-200' if status.alarm else 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200' }}">
+          <span class="relative flex h-2 w-2">
+            {% if status.alarm %}<span class="absolute inline-flex h-full w-full animate-ping rounded-full bg-red-400 opacity-75"></span>{% endif %}
+            <span class="relative inline-flex h-2 w-2 rounded-full {{ 'bg-red-500' if status.alarm else 'bg-emerald-500' }}"></span>
+          </span>
+          {{ "Waspada" if status.alarm else "Normal" }} &middot; {{ "%.0f"|format(status.p * 100) }}%
+        </a>
+      </div>
+    </header>
+
+    <main class="flex-1 px-8 py-8">
+      {% block content %}{% endblock %}
+    </main>
+  </div>
 </div>
+
+<script>
+  // Format angka gaya Indonesia (koma desimal, titik ribuan) untuk semua halaman
+  const fmt = (v, d = 1) => Number(v).toLocaleString("id-ID", { minimumFractionDigits: d, maximumFractionDigits: d });
+  const pct = (v, d = 1) => fmt(v * 100, d) + "%";
+  // Semua grafik ECharts ikut menyesuaikan ukuran jendela
+  window.addEventListener("resize", () => document.querySelectorAll("[_echarts_instance_]")
+    .forEach(el => echarts.getInstanceByDom(el).resize()));
+</script>
 {% block scripts %}{% endblock %}
 </body>
 </html>
