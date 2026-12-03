@@ -1,0 +1,504 @@
+{# =====================================================================
+   Simulasi edukasi di Beranda: arus dana asing.
+   Dipanggil dari index.html dengan {% include "_simulasi.html" %}.
+
+   Cara kerja singkat (padanan Laravel: ini seperti komponen Blade
+   yang membawa HTML, CSS, dan JS-nya sendiri):
+   1. HTML di bawah hanya kerangka: adegan SVG di kiri, panel fase di kanan.
+   2. Fungsi keadaanCerita(t) menghitung "keadaan" pada detik ke-t:
+      arah arus dana, nilai 5 indikator, peluang model, status EWS.
+   3. Fungsi gambar(k) menerjemahkan keadaan itu ke tampilan.
+   Mode episode nyata nanti cukup membuat fungsi pengganti keadaanCerita()
+   yang mengisi keadaan dari data asli; gambar() tidak perlu diubah.
+   ===================================================================== #}
+<section id="simulasi" class="scroll-mt-20 border-t border-slate-100 py-16">
+  <h2 class="text-3xl font-bold tracking-tight text-slate-900 lg:text-4xl">Bagaimana Tekanan <span class="text-sky-700">Merambat ke Indonesia?</span></h2>
+  <p class="mt-3 max-w-3xl text-slate-600">
+    Dana investor asing mengalir ke Indonesia lewat pasar saham dan obligasi. Saat pasar global panik, aliran ini
+    bisa berbalik keluar. Simulasi berikut menunjukkan kapan EWS menangkap tandanya dan berapa lama waktu untuk bersiap.
+  </p>
+
+  <div id="sim" class="mt-8 overflow-hidden rounded-[2rem] border border-slate-200 bg-white xl:grid xl:grid-cols-[minmax(0,1fr)_360px]">
+
+    <!-- ============ Adegan ============ -->
+    <div class="relative bg-sky-50 xl:min-h-[400px]">
+      <svg id="sim-svg" viewBox="0 -30 1200 620" preserveAspectRatio="xMidYMid slice"
+           class="block h-auto w-full xl:absolute xl:inset-0 xl:h-full" role="img"
+           aria-label="Ilustrasi arus dana asing dari pasar global ke Indonesia">
+        <defs>
+          <linearGradient id="sim-langit" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stop-color="#cfe2f8"/><stop offset="1" stop-color="#eef6ff"/>
+          </linearGradient>
+          <linearGradient id="sim-laut" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stop-color="#93c5e9"/><stop offset="1" stop-color="#5f9fd3"/>
+          </linearGradient>
+          <radialGradient id="sim-koin" cx=".38" cy=".35" r=".7">
+            <stop offset="0" stop-color="#fef3c7"/><stop offset=".55" stop-color="#fbbf24"/><stop offset="1" stop-color="#d97706"/>
+          </radialGradient>
+          <radialGradient id="sim-merah" cx=".5" cy=".5" r=".5">
+            <stop offset="0" stop-color="#ef4444" stop-opacity=".35"/><stop offset="1" stop-color="#ef4444" stop-opacity="0"/>
+          </radialGradient>
+        </defs>
+
+        <!-- Langit, matahari, awan, bukit jauh -->
+        <rect y="-30" width="1200" height="620" fill="url(#sim-langit)"/>
+        <circle cx="640" cy="176" r="24" fill="#fde68a"/>
+        <g fill="#fff" opacity=".9">
+          <ellipse cx="520" cy="212" rx="44" ry="14"/><ellipse cx="548" cy="203" rx="28" ry="15"/>
+          <ellipse cx="790" cy="150" rx="40" ry="13"/><ellipse cx="815" cy="142" rx="24" ry="13"/>
+        </g>
+        <path d="M0 352 Q160 312 330 344 T660 338 T980 330 T1200 342 V590 H0z" fill="#dbe7f5"/>
+        <!-- Langit menggelap saat tekanan tiba -->
+        <rect id="sim-senja" y="-30" width="1200" height="620" fill="#334155" opacity="0"/>
+
+        <!-- Laut -->
+        <path d="M296 428 H884 V590 H300z" fill="url(#sim-laut)"/>
+        <g id="sim-ombak" fill="none" stroke="#e0f2fe" stroke-width="2" opacity=".75">
+          <path d="M280 446 q15 -6 30 0 t30 0 t30 0 t30 0 t30 0 t30 0 t30 0 t30 0 t30 0 t30 0 t30 0 t30 0 t30 0 t30 0 t30 0 t30 0 t30 0 t30 0 t30 0 t30 0 t30 0"/>
+          <path d="M295 512 q15 -6 30 0 t30 0 t30 0 t30 0 t30 0 t30 0 t30 0 t30 0 t30 0 t30 0 t30 0 t30 0 t30 0 t30 0 t30 0 t30 0 t30 0 t30 0 t30 0 t30 0 t30 0" opacity=".6"/>
+        </g>
+
+        <!-- Daratan kiri: pasar global -->
+        <path d="M0 420 H282 Q300 420 306 440 L322 590 H0z" fill="#e5d7bc"/>
+        <g fill="#7b8ba1"><rect x="110" y="176" width="6" height="64"/><rect x="250" y="176" width="6" height="96"/></g>
+        <g fill="#94a3b8">
+          <rect x="62" y="262" width="40" height="158" rx="3"/><rect x="108" y="226" width="48" height="194" rx="3"/>
+          <rect x="162" y="276" width="34" height="144" rx="3"/><rect x="202" y="242" width="44" height="178" rx="3"/>
+          <rect x="252" y="290" width="30" height="130" rx="3"/>
+        </g>
+        <g fill="#e2e8f0" opacity=".8">
+          <rect x="118" y="242" width="7" height="9"/><rect x="134" y="242" width="7" height="9"/><rect x="118" y="264" width="7" height="9"/>
+          <rect x="134" y="264" width="7" height="9"/><rect x="210" y="258" width="7" height="9"/><rect x="226" y="258" width="7" height="9"/>
+          <rect x="210" y="280" width="7" height="9"/><rect x="226" y="280" width="7" height="9"/><rect x="72" y="280" width="7" height="9"/>
+        </g>
+
+        <!-- Daratan kanan: Indonesia -->
+        <path d="M1200 420 H895 Q878 420 872 440 L856 590 H1200z" fill="#e5d7bc"/>
+        <ellipse id="sim-cahaya-merah" cx="1040" cy="330" rx="240" ry="170" fill="url(#sim-merah)" opacity="0"/>
+        <g fill="#6b7c93"><rect x="992" y="168" width="6" height="72"/><rect x="1096" y="168" width="6" height="86"/></g>
+        <g fill="#64748b">
+          <rect x="964" y="282" width="40" height="138" rx="3"/><rect x="1010" y="238" width="48" height="182" rx="3"/>
+          <rect x="1064" y="268" width="36" height="152" rx="3"/><rect x="1106" y="252" width="44" height="168" rx="3"/>
+        </g>
+        <g fill="#e2e8f0" opacity=".8">
+          <rect x="1020" y="254" width="7" height="9"/><rect x="1036" y="254" width="7" height="9"/><rect x="1020" y="276" width="7" height="9"/>
+          <rect x="1036" y="276" width="7" height="9"/><rect x="1116" y="270" width="7" height="9"/><rect x="1132" y="270" width="7" height="9"/>
+          <rect x="972" y="298" width="7" height="9"/><rect x="986" y="298" width="7" height="9"/>
+        </g>
+        <g fill="#4ade80" opacity=".9"><circle cx="1166" cy="404" r="13"/><circle cx="1180" cy="398" r="15"/></g>
+
+        <!-- Jembatan: menara, kabel, gantungan, lantai -->
+        <g fill="#64748b">
+          <rect x="432" y="256" width="16" height="200" rx="3"/><rect x="719" y="256" width="16" height="200" rx="3"/>
+        </g>
+        <g id="sim-gantungan" stroke="#94a3b8" stroke-width="2"></g>
+        <path id="sim-kabel" fill="none" stroke="#475569" stroke-width="4"/>
+        <rect x="280" y="374" width="20" height="46" fill="#94a3b8"/>
+        <rect x="868" y="374" width="20" height="46" fill="#94a3b8"/>
+        <rect x="284" y="374" width="600" height="12" rx="2" fill="#334155"/>
+        <g id="sim-koin-g"></g>
+
+        <!-- Papan arah arus dana -->
+        <g id="sim-arus" transform="translate(583 474)">
+          <rect id="sim-arus-kotak" x="-128" y="-20" width="256" height="40" rx="20" fill="#fff" stroke="#10b981" stroke-width="2"/>
+          <g id="sim-arus-panah" transform="translate(-100 0)" fill="none" stroke="#059669" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M-8 -7 L0 0 L-8 7"/><path d="M2 -7 L10 0 L2 7"/>
+          </g>
+          <text id="sim-arus-teks" x="10" y="6" text-anchor="middle" class="sim-tag" fill="#047857">Dana asing masuk</text>
+        </g>
+
+        <!-- Pos pantau EWS -->
+        <g id="sim-pos">
+          <line x1="924" y1="320" x2="924" y2="372" stroke="#64748b" stroke-width="3"/>
+          <rect x="904" y="372" width="40" height="48" rx="4" fill="#f8fafc" stroke="#94a3b8" stroke-width="2"/>
+          <rect x="916" y="390" width="16" height="30" rx="2" fill="#cbd5e1"/>
+          <circle id="sim-pos-denyut" cx="924" cy="310" r="12" fill="#22c55e" opacity="0"/>
+          <circle id="sim-pos-lampu" cx="924" cy="310" r="10" fill="#22c55e" stroke="#fff" stroke-width="3"/>
+          <rect x="848" y="436" width="152" height="30" rx="15" fill="#fff"/>
+          <text x="924" y="456" text-anchor="middle" class="sim-tag" fill="#334155">Pos pantau EWS</text>
+        </g>
+
+        <!-- Jalur data dari papan indikator ke pos EWS -->
+        <g id="sim-data" opacity="0">
+          <path id="sim-jalur-global" d="M330 104 C 560 40, 820 120, 914 298" fill="none" stroke="#2563eb" stroke-width="2" stroke-dasharray="6 7" opacity=".45"/>
+          <path id="sim-jalur-lokal" d="M936 172 L927 296" fill="none" stroke="#2563eb" stroke-width="2" stroke-dasharray="6 7" opacity=".45"/>
+          <g id="sim-data-titik" fill="#2563eb"></g>
+        </g>
+
+        <!-- Sumber guncangan -->
+        <g id="sim-sumber" opacity="0">
+          <circle class="sim-gema" cx="182" cy="326" r="90" fill="none" stroke="#f97316" stroke-width="4"/>
+          <circle class="sim-gema" cx="182" cy="326" r="90" fill="none" stroke="#f97316" stroke-width="3" style="animation-delay: .6s"/>
+          <line x1="182" y1="326" x2="182" y2="436" stroke="#f97316" stroke-width="2"/>
+          <circle cx="182" cy="326" r="9" fill="#fff" stroke="#f97316" stroke-width="4"/>
+          <rect x="96" y="436" width="172" height="30" rx="15" fill="#fff"/>
+          <text x="182" y="456" text-anchor="middle" class="sim-tag" fill="#c2410c">Sumber guncangan</text>
+        </g>
+
+        <!-- Papan indikator (baris diisi skrip) -->
+        <g id="sim-papan-global" transform="translate(60 36)">
+          <rect class="bingkai" width="270" height="164" rx="14" fill="#0f172a" stroke="#1e293b" stroke-width="3"/>
+          <text x="20" y="32" class="sim-papan-judul">Pasar global</text>
+          <g class="baris"></g>
+        </g>
+        <g id="sim-papan-indonesia" transform="translate(900 36)">
+          <rect class="bingkai" width="250" height="132" rx="14" fill="#0f172a" stroke="#1e293b" stroke-width="3"/>
+          <text x="20" y="32" class="sim-papan-judul">Pasar Indonesia</text>
+          <g class="baris"></g>
+        </g>
+      </svg>
+      <!-- Garis waktu simulasi -->
+      <div class="absolute inset-x-0 bottom-0 h-1 bg-slate-900/10"><div id="sim-waktu" class="h-full bg-sky-600" style="width: 0"></div></div>
+    </div>
+
+    <!-- ============ Panel fase ============ -->
+    <div class="flex flex-col gap-4 border-t border-slate-200 p-5 lg:grid lg:grid-cols-[minmax(0,1fr)_320px] lg:items-start lg:gap-8 xl:flex xl:gap-4 xl:border-l xl:border-t-0">
+      <div>
+        <div class="flex items-center justify-between gap-3">
+          <span id="sim-hitung-fase" class="text-sm font-medium text-slate-500">Fase 1 dari 6</span>
+          <div class="flex items-center gap-2">
+            <button id="sim-play" class="rounded-full border border-slate-200 px-3 py-1 text-sm font-medium text-slate-700 hover:bg-slate-50">Putar</button>
+            <button id="sim-ulang" class="rounded-full border border-slate-200 px-3 py-1 text-sm font-medium text-slate-700 hover:bg-slate-50">Ulangi</button>
+          </div>
+        </div>
+        <ol id="sim-langkah" class="relative mt-3">
+          <span class="absolute bottom-3 left-[5px] top-3 w-0.5 bg-slate-200"></span>
+        </ol>
+      </div>
+
+      <!-- Kartu status EWS -->
+      <div id="sim-status" class="rounded-2xl bg-slate-50 p-4 ring-1 ring-slate-200 transition-colors duration-500 xl:mt-auto">
+        <div class="flex items-center justify-between">
+          <span class="text-sm font-medium text-slate-600">Status EWS</span>
+          <span id="sim-status-label" class="flex items-center gap-2 rounded-full bg-emerald-50 px-3 py-0.5 text-sm font-semibold text-emerald-700 ring-1 ring-emerald-200">
+            <span class="h-2 w-2 rounded-full bg-current"></span><span id="sim-status-teks">Normal</span>
+          </span>
+        </div>
+        <div class="mt-3 flex items-baseline justify-between text-sm">
+          <span class="text-slate-600">Peluang tekanan 10 hari ke depan</span>
+          <span id="sim-peluang" class="font-semibold tabular-nums text-slate-900">7%</span>
+        </div>
+        <div class="relative mt-2 h-2 rounded-full bg-slate-200">
+          <div id="sim-peluang-bar" class="h-full rounded-full bg-emerald-500" style="width: 7%"></div>
+          <span class="absolute -top-1 h-4 w-0.5 rounded bg-slate-800" style="left: {{ '%.1f'|format(ews.cutoff * 100) }}%"></span>
+        </div>
+        <p id="sim-catatan" class="mt-2.5 min-h-[2.5rem] text-sm leading-snug text-slate-600"></p>
+      </div>
+    </div>
+  </div>
+  <p class="mt-3 text-sm text-slate-500">Ilustrasi dengan angka rekaan, bukan data sebenarnya. Klik nama fase untuk melompat ke fase tersebut.</p>
+</section>
+
+<style>
+  .sim-tag { font: 600 17px ui-sans-serif, system-ui, sans-serif; }
+  .sim-papan-judul { font: 700 17px ui-sans-serif, system-ui, sans-serif; fill: #94a3b8; }
+  .sim-papan-nama { font: 600 19px ui-sans-serif, system-ui, sans-serif; fill: #e2e8f0; }
+  .sim-papan-nilai { font: 700 20px ui-sans-serif, system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+  .sim-gema { animation: sim-gema 1.4s ease-out infinite; transform-box: fill-box; transform-origin: center; }
+  @keyframes sim-gema { 0% { transform: scale(.15); opacity: .95 } 100% { transform: scale(1); opacity: 0 } }
+  .sim-denyut { animation: sim-denyut 1.2s ease-out infinite; transform-box: fill-box; transform-origin: center; }
+  @keyframes sim-denyut { 0% { transform: scale(.8); opacity: .7 } 100% { transform: scale(2.4); opacity: 0 } }
+  @media (prefers-reduced-motion: reduce) { .sim-gema, .sim-denyut { animation: none; } }
+</style>
+
+<script>
+(function () {
+  const root = document.getElementById("sim");
+  if (!root) return;
+  const NS = "http://www.w3.org/2000/svg";
+  const $ = id => document.getElementById(id);
+  const AMBANG = {{ "%.3f"|format(ews.cutoff) }};   // ambang alarm model asli, dari data latih
+
+  // ---------- Alat bantu kecil ----------
+  const klem = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+  const halus = x => { x = klem(x); return x * x * (3 - 2 * x); };       // kurva S 0..1
+  const geser = (t, t0, t1) => halus((t - t0) / (t1 - t0));              // 0 sebelum t0, 1 sesudah t1
+  const angka = (v, d) => v.toLocaleString("id-ID", { minimumFractionDigits: d, maximumFractionDigits: d });
+  const svgEl = (tag, attr) => { const e = document.createElementNS(NS, tag); for (const k in attr) e.setAttribute(k, attr[k]); return e; };
+
+  // ---------- Enam fase cerita (t = detik mulai) ----------
+  const FASE = [
+    { t: 0,    nama: "Kondisi normal",    teks: "Dana asing mengalir masuk ke Indonesia. Indikator tenang dan status EWS Normal." },
+    { t: 3,    nama: "Guncangan global",  teks: "Kepanikan muncul di pasar global. VIX, indeks ketakutan investor, melonjak." },
+    { t: 6.5,  nama: "Merambat",          teks: "Yield AS dan dolar AS naik. Investor mulai menarik dana dari negara berkembang." },
+    { t: 10,   nama: "Sinyal tertangkap", teks: "Arus dana berbalik keluar. EWS membaca papan indikator dan peluang tekanan naik." },
+    { t: 14,   nama: "Peringatan dini",   teks: "Peluang melewati ambang alarm. Status Waspada, ada beberapa hari untuk bersiap." },
+    { t: 20,   nama: "Tekanan tiba",      teks: "Rupiah melemah tajam dan IHSG turun. Indeks Tekanan Pasar melewati ambangnya." },
+  ];
+  const DURASI = 25;
+
+  // ---------- Lima indikator (angka rekaan) ----------
+  // langkah: [mulai, selesai, nilai tujuan]; buruk: +1 bila naik itu buruk, -1 bila turun itu buruk
+  const INDIKATOR = [
+    { papan: "global",    nama: "VIX",            d: 1, awal: 14.2,  goyang: .25, buruk: +1, langkah: [[3, 8, 34.5]] },
+    { papan: "global",    nama: "Yield AS", d: 2, awal: 4.12,  goyang: .01, buruk: +1, langkah: [[6, 12, 4.68]], satuan: "%" },
+    { papan: "global",    nama: "Dolar AS",       d: 1, awal: 100.4, goyang: .08, buruk: +1, langkah: [[6.5, 13, 105.9]] },
+    { papan: "indonesia", nama: "USD/IDR",        d: 0, awal: 15600, goyang: 9,   buruk: +1, langkah: [[9, 14, 15840], [19, 22, 16420]] },
+    { papan: "indonesia", nama: "IHSG",           d: 0, awal: 7250,  goyang: 8,   buruk: -1, langkah: [[11, 15, 7130], [19, 22, 6560]] },
+  ];
+
+  // =====================================================================
+  // 1. KEADAAN pada detik t (mode cerita)
+  // =====================================================================
+  function keadaanCerita(t) {
+    let fase = 0;
+    FASE.forEach((f, i) => { if (t >= f.t) fase = i; });
+    const tiba = t >= FASE[5].t;
+
+    // Arah arus dana: +1 masuk deras, 0 berhenti, negatif berarti keluar
+    let arus = 1 - geser(t, 3, 8.5);
+    arus -= 0.8 * geser(t, 8.5, 13) + 0.3 * geser(t, 13, 19) + 0.5 * geser(t, 20, 22);
+
+    // Nilai indikator dan warna lampunya
+    const indikator = INDIKATOR.map((x, i) => {
+      let nilai = x.awal, sebelum = x.awal;
+      x.langkah.forEach(([a, b, tujuan]) => { nilai += (tujuan - sebelum) * geser(t, a, b); sebelum = tujuan; });
+      const puncak = x.langkah[x.langkah.length - 1][2];
+      const dev = Math.abs(nilai - x.awal) / Math.abs(puncak - x.awal);
+      nilai += x.goyang * Math.sin(t * 1.9 + i * 1.3);
+      let lampu = "normal";
+      if (x.papan === "global" && dev > 0.3) lampu = "sinyal";
+      if (x.papan === "indonesia") lampu = tiba ? "tekanan" : dev > 0.12 ? "sinyal" : "normal";
+      const arah = dev < 0.05 ? 0 : Math.sign(puncak - x.awal);
+      return { nilai, lampu, arah };
+    });
+
+    // Peluang model: naik pelan, tepat menyentuh ambang di awal fase Peringatan dini
+    let peluang = 0.07 + 0.008 * Math.sin(t * 2.1);
+    if (t >= 9)  peluang = 0.07 + (AMBANG - 0.07) * geser(t, 9, FASE[4].t);
+    if (t >= FASE[4].t) peluang = AMBANG + (0.62 - AMBANG) * geser(t, FASE[4].t, 19.5);
+    if (tiba) peluang = 0.62 + 0.12 * geser(t, 20, 23);
+
+    return {
+      fase, arus, indikator, peluang,
+      guncangan: t >= FASE[1].t,
+      gema: t >= FASE[1].t && t < 12,
+      dataMengalir: fase >= 3,
+      waspada: fase >= 4,
+      tiba,
+      tekanan: geser(t, 19.5, 21.5),
+      sisaHari: fase === 4 ? Math.max(1, Math.ceil(10 * (FASE[5].t - t) / (FASE[5].t - FASE[4].t))) : null,
+    };
+  }
+
+  // =====================================================================
+  // 2. Membangun elemen yang berulang (sekali saja)
+  // =====================================================================
+  // Kabel jembatan: tiga kurva kuadrat; titik kontrol x di tengah, sehingga y mudah dihitung dari x
+  const KABEL = [[284, 374, 362, 440, 262], [440, 262, 380, 727, 262], [727, 262, 362, 884, 374]];
+  $("sim-kabel").setAttribute("d", `M284 374 Q362 362 440 262 Q583.5 380 727 262 Q805.5 362 884 374`);
+  function kabelY(x) {
+    for (const [x0, y0, yc, x2, y2] of KABEL) {
+      if (x >= x0 && x <= x2) { const u = (x - x0) / (x2 - x0); return (1 - u) ** 2 * y0 + 2 * (1 - u) * u * yc + u * u * y2; }
+    }
+    return 374;
+  }
+  for (let x = 312; x < 870; x += 26) {
+    if (Math.abs(x - 440) < 14 || Math.abs(x - 727) < 14) continue;
+    $("sim-gantungan").appendChild(svgEl("line", { x1: x, y1: kabelY(x), x2: x, y2: 374 }));
+  }
+
+  // Koin di lantai jembatan
+  const X0 = 296, X1 = 872, PANJANG = X1 - X0, JUMLAH_KOIN = 13;
+  const koin = [];
+  for (let i = 0; i < JUMLAH_KOIN; i++) {
+    const g = svgEl("g", {});
+    g.appendChild(svgEl("circle", { r: 11, fill: "url(#sim-koin)", stroke: "#b45309", "stroke-width": 1.5 }));
+    g.appendChild(svgEl("circle", { r: 6.5, fill: "none", stroke: "#fef3c7", "stroke-width": 1.5, opacity: .8 }));
+    $("sim-koin-g").appendChild(g);
+    koin.push({ el: g, pos: (i + Math.random() * 0.4) * PANJANG / JUMLAH_KOIN });
+  }
+
+  // Baris papan indikator
+  const papanBaris = { global: 0, indonesia: 0 };
+  INDIKATOR.forEach(x => {
+    const lebar = x.papan === "global" ? 270 : 250;
+    const y = 72 + 36 * papanBaris[x.papan]++;
+    const g = svgEl("g", { transform: `translate(0 ${y})` });
+    x.lampu = svgEl("circle", { cx: 26, cy: -6, r: 6 });
+    const nama = svgEl("text", { x: 42, y: 0, class: "sim-papan-nama" }); nama.textContent = x.nama;
+    x.teks = svgEl("text", { x: lebar - 44, y: 0, "text-anchor": "end", class: "sim-papan-nilai" });
+    x.segitiga = svgEl("path", { transform: `translate(${lebar - 26} -7)` });
+    [x.lampu, nama, x.teks, x.segitiga].forEach(e => g.appendChild(e));
+    document.querySelector(`#sim-papan-${x.papan} .baris`).appendChild(g);
+  });
+
+  // Titik data yang bergerak dari papan ke pos EWS
+  const jalur = [$("sim-jalur-global"), $("sim-jalur-lokal")].map(p => ({ p, panjang: p.getTotalLength() }));
+  const titikData = [];
+  jalur.forEach((j, ji) => {
+    const n = ji === 0 ? 5 : 2;
+    for (let i = 0; i < n; i++) {
+      const c = svgEl("circle", { r: ji === 0 ? 5 : 4 });
+      $("sim-data-titik").appendChild(c);
+      titikData.push({ c, j, geser: i / n });
+    }
+  });
+
+  // Daftar fase di panel
+  const ol = $("sim-langkah");
+  FASE.forEach(f => {
+    const li = document.createElement("li");
+    li.innerHTML = `<button type="button" class="relative flex w-full items-start gap-3 py-1 text-left">
+        <span class="titik mt-[5px] h-3 w-3 shrink-0 rounded-full ring-4 ring-white transition"></span>
+        <span class="min-w-0">
+          <span class="nama block text-sm font-semibold transition">${f.nama}</span>
+          <span class="teks mt-0.5 hidden text-sm leading-snug text-slate-600">${f.teks}</span>
+        </span></button>`;
+    li.querySelector("button").addEventListener("click", () => { waktu = f.t + 0.01; jalan = true; tombol(); });
+    ol.appendChild(li);
+    f.li = li;
+  });
+
+  // =====================================================================
+  // 3. GAMBAR keadaan ke layar
+  // =====================================================================
+  const WARNA = {
+    normal:  { lampu: "#22c55e", teks: "#f1f5f9", tanda: "#94a3b8" },
+    sinyal:  { lampu: "#f59e0b", teks: "#fcd34d", tanda: "#f59e0b" },
+    tekanan: { lampu: "#ef4444", teks: "#fca5a5", tanda: "#ef4444" },
+  };
+  const SEGITIGA = { 1: "M0 -7 L7 5 H-7z", "-1": "M0 7 L7 -5 H-7z", 0: "M-7 -1.5 H7 V1.5 H-7z" };
+  let faseTampil = -1, statusTampil = "";
+
+  function gambar(k, waktuSim) {
+    // Panel fase: hanya diperbarui saat fase berganti
+    if (k.fase !== faseTampil) {
+      faseTampil = k.fase;
+      $("sim-hitung-fase").textContent = `Fase ${k.fase + 1} dari ${FASE.length}`;
+      FASE.forEach((f, i) => {
+        const merah = i >= 4;
+        f.li.querySelector(".titik").className = "titik mt-[5px] h-3 w-3 shrink-0 rounded-full ring-4 ring-white transition " +
+          (i === k.fase ? (merah ? "bg-red-500" : "bg-sky-600") : i < k.fase ? "bg-sky-300" : "bg-slate-300");
+        f.li.querySelector(".nama").className = "nama block text-sm font-semibold transition " +
+          (i === k.fase ? (merah ? "text-red-700" : "text-sky-800") : i < k.fase ? "text-slate-500" : "text-slate-400");
+        f.li.querySelector(".teks").classList.toggle("hidden", i !== k.fase);
+      });
+    }
+
+    // Papan indikator
+    INDIKATOR.forEach((x, i) => {
+      const s = k.indikator[i], w = WARNA[s.lampu];
+      x.teks.textContent = angka(s.nilai, x.d) + (x.satuan || "");
+      x.teks.setAttribute("fill", w.teks);
+      x.lampu.setAttribute("fill", w.lampu);
+      x.segitiga.setAttribute("d", SEGITIGA[s.arah]);
+      x.segitiga.setAttribute("fill", s.arah === 0 ? WARNA.normal.tanda : w.tanda);
+    });
+    const bingkaiID = document.querySelector("#sim-papan-indonesia .bingkai");
+    bingkaiID.setAttribute("stroke", k.tiba ? "#ef4444" : "#1e293b");
+
+    // Papan arah arus
+    const keluar = k.arus < -0.25, masuk = k.arus > 0.25;
+    const gaya = masuk ? ["Dana asing masuk", "#10b981", "#047857"]
+               : keluar ? ["Dana asing keluar", "#ef4444", "#b91c1c"]
+               : ["Arus dana melambat", "#94a3b8", "#475569"];
+    $("sim-arus-teks").textContent = gaya[0];
+    $("sim-arus-teks").setAttribute("fill", gaya[2]);
+    $("sim-arus-kotak").setAttribute("stroke", gaya[1]);
+    const panah = $("sim-arus-panah");
+    panah.setAttribute("stroke", gaya[2]);
+    panah.setAttribute("transform", `translate(-100 0) scale(${keluar ? -1 : 1} 1)`);
+    panah.setAttribute("opacity", masuk || keluar ? 1 : .35);
+
+    // Sumber guncangan
+    $("sim-sumber").setAttribute("opacity", k.guncangan ? 1 : 0);
+    $("sim-sumber").querySelectorAll(".sim-gema").forEach(c => c.style.display = k.gema ? "" : "none");
+
+    // Jalur data ke pos EWS
+    $("sim-data").setAttribute("opacity", k.dataMengalir ? 1 : 0);
+    if (k.dataMengalir) {
+      titikData.forEach(d => {
+        const u = ((waktuSim * 0.45) + d.geser) % 1;
+        const pt = d.j.p.getPointAtLength(u * d.j.panjang);
+        d.c.setAttribute("cx", pt.x); d.c.setAttribute("cy", pt.y);
+        d.c.setAttribute("opacity", Math.min(1, u * 6, (1 - u) * 6));
+      });
+    }
+
+    // Lampu pos EWS: hijau normal, kuning saat membaca sinyal, merah saat Waspada
+    const warnaPos = k.waspada ? "#ef4444" : k.fase === 3 ? "#f59e0b" : "#22c55e";
+    $("sim-pos-lampu").setAttribute("fill", warnaPos);
+    $("sim-pos-denyut").setAttribute("fill", warnaPos);
+    $("sim-pos-denyut").setAttribute("opacity", k.fase >= 3 ? .6 : 0);
+    $("sim-pos-denyut").classList.toggle("sim-denyut", k.fase >= 3);
+
+    // Suasana saat tekanan tiba
+    $("sim-senja").setAttribute("opacity", 0.16 * k.tekanan);
+    $("sim-cahaya-merah").setAttribute("opacity", k.tekanan);
+
+    // Kartu status
+    const status = k.waspada ? "Waspada" : "Normal";
+    if (status !== statusTampil) {
+      statusTampil = status;
+      $("sim-status-teks").textContent = status;
+      $("sim-status-label").className = "flex items-center gap-2 rounded-full px-3 py-0.5 text-sm font-semibold ring-1 " +
+        (k.waspada ? "bg-red-50 text-red-700 ring-red-200" : "bg-emerald-50 text-emerald-700 ring-emerald-200");
+      $("sim-status").className = "rounded-2xl p-4 ring-1 transition-colors duration-500 xl:mt-auto " +
+        (k.waspada ? "bg-red-50/60 ring-red-200" : "bg-slate-50 ring-slate-200");
+    }
+    $("sim-peluang").textContent = Math.round(k.peluang * 100) + "%";
+    const bar = $("sim-peluang-bar");
+    bar.style.width = (k.peluang * 100).toFixed(1) + "%";
+    bar.className = "h-full rounded-full " + (k.peluang >= AMBANG ? "bg-red-500" : k.peluang >= 0.6 * AMBANG ? "bg-amber-400" : "bg-emerald-500");
+    const persenAmbang = Math.round(AMBANG * 100) + "%";
+    $("sim-catatan").innerHTML = k.tiba
+      ? "Hari tekanan terjadi. Peringatan sudah muncul <b>10 hari bursa</b> sebelumnya."
+      : k.sisaHari
+        ? `Tekanan berpotensi tiba dalam <b class="whitespace-nowrap">${k.sisaHari} hari bursa</b>.`
+        : `Garis hitam adalah ambang alarm, ${persenAmbang}. Status berubah bila peluang melewatinya.`;
+
+    // Ombak dan garis waktu
+    $("sim-ombak").setAttribute("transform", `translate(${-(waktuSim * 14) % 60} 0)`);
+    $("sim-waktu").style.width = (100 * waktuSim / DURASI).toFixed(2) + "%";
+  }
+
+  // Koin bergerak sesuai arah arus; posisi disimpan antar-frame
+  function gerakKoin(dt, arus) {
+    koin.forEach(c => {
+      c.pos = ((c.pos + arus * 80 * dt) % PANJANG + PANJANG) % PANJANG;
+      const x = X0 + c.pos;
+      c.el.setAttribute("transform", `translate(${x.toFixed(1)} 362)`);
+      c.el.setAttribute("opacity", klem(Math.min(c.pos, PANJANG - c.pos) / 30).toFixed(2));
+    });
+  }
+
+  // =====================================================================
+  // 4. Putaran animasi dan tombol
+  // =====================================================================
+  let waktu = 0, jalan = false, terakhir = null, terlihat = true;
+
+  function tombol() { $("sim-play").textContent = jalan ? "Jeda" : (waktu >= DURASI ? "Putar lagi" : "Putar"); }
+  $("sim-play").addEventListener("click", () => { if (waktu >= DURASI) waktu = 0; jalan = !jalan; tombol(); });
+  $("sim-ulang").addEventListener("click", () => { waktu = 0; jalan = true; tombol(); });
+
+  function putar(now) {
+    const dt = terakhir === null ? 0 : Math.min(0.1, (now - terakhir) / 1000);
+    terakhir = now;
+    if (jalan) {
+      waktu += dt;
+      if (waktu >= DURASI) { waktu = DURASI; jalan = false; tombol(); }
+    }
+    if (terlihat) {                       // hemat CPU: tidak menggambar saat simulasi di luar layar
+      const k = keadaanCerita(waktu);
+      gerakKoin(jalan ? dt : 0, k.arus);
+      gambar(k, waktu);
+    }
+    requestAnimationFrame(putar);
+  }
+
+  // Mulai otomatis sekali saat simulasi terlihat; berhenti menggambar saat keluar layar
+  const kurangGerak = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if ("IntersectionObserver" in window) {
+    let sudahMulai = false;
+    new IntersectionObserver(e => {
+      const x = e[e.length - 1];
+      terlihat = x.isIntersecting;
+      if (x.intersectionRatio >= 0.4 && !sudahMulai && !kurangGerak) { sudahMulai = true; jalan = true; tombol(); }
+    }, { threshold: [0, 0.4] }).observe(root);
+  }
+  gerakKoin(0, 1);
+  tombol();
+  requestAnimationFrame(putar);
+})();
+</script>
