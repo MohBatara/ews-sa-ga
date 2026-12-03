@@ -154,7 +154,7 @@ function gaPage() {
                                            body: JSON.stringify(this.p) });
         if (!r.ok) throw new Error("Parameter tidak valid (" + r.status + "): " + await r.text());
         this.res = await r.json();
-        this.$nextTick(() => this.draw());
+        this.$nextTick(() => requestAnimationFrame(() => this.draw()));
       } catch (e) { this.error = e.message; }
       this.loading = false;
     },
@@ -189,6 +189,7 @@ function gaPage() {
         series: [{ name: "keragaman", type: "line", showSymbol: false, areaStyle: { opacity: 0.15 },
                    color: "#7c3aed", data: h.map(r => [r.generation, r.diversity]) }],
       }, true);
+      [c1, c2].forEach(c => c.resize());   // PERBAIKAN-RESIZE: ukur ulang lebar wadah
     },
   };
 }
