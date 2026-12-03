@@ -109,7 +109,7 @@
         </p>
         <div class="mt-3 flex flex-wrap gap-2">
           <template x-for="v in (res ? res.evaluation.variables : [])" :key="v">
-            <span class="rounded bg-sky-50 px-2 py-1 font-mono text-xs text-sky-800 ring-1 ring-sky-200" x-text="v"></span>
+            <span class="rounded-full bg-blue-50 px-2.5 py-1 font-mono text-xs text-blue-800 ring-1 ring-blue-200" x-text="v"></span>
           </template>
         </div>
       </div>
@@ -164,7 +164,7 @@ function saPage() {
           { name: "BIC solusi saat ini", type: "line", showSymbol: false, lineStyle: { width: 1 },
             color: "#94a3b8", data: h.map(r => [r.n_eval, r.bic_current]) },
           { name: "BIC terbaik", type: "line", step: "end", showSymbol: false, lineStyle: { width: 2.5 },
-            color: "#0369a1", data: h.map(r => [r.n_eval, r.bic_best]) },
+            color: "#2563eb", data: h.map(r => [r.n_eval, r.bic_best]) },
         ],
       }, true);
 

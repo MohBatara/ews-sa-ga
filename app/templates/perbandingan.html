@@ -24,7 +24,7 @@
     <h2 class="font-semibold">Ringkasan</h2>
     <table class="mt-3 w-full text-sm">
       <thead class="border-b text-left text-slate-500">
-        <tr><th class="py-2">Ukuran</th><th class="text-right text-sky-700">SA</th><th class="text-right text-emerald-700">GA</th></tr>
+        <tr><th class="py-2">Ukuran</th><th class="text-right text-blue-700">SA</th><th class="text-right text-sky-700">GA</th></tr>
       </thead>
       <tbody class="divide-y">
         <tr><td class="py-2">Rata-rata BIC</td><td class="text-right">{{ "%.2f"|format(sa.rata_bic) }}</td><td class="text-right">{{ "%.2f"|format(ga.rata_bic) }}</td></tr>
@@ -75,18 +75,23 @@
 {% if data %}
 <script>
 const DATA = {{ data | tojson }};
-const COLORS = { SA: "#0369a1", GA: "#047857" };
+const COLORS = { SA: "#2563eb", GA: "#1f8a55" };
 
 // Kurva konvergensi rata-rata dengan pita persentil 10-90.
-// Trik ECharts: garis bawah tak terlihat + (atas - bawah) ditumpuk sebagai area = pita.
+// Pita digambar sebagai satu poligon (seri "custom"): sisi atas = persentil 90, sisi bawah = persentil 10.
+// Cara lama (dua garis yang ditumpuk) tidak sejajar di sumbu x bertipe angka dan menghasilkan bentuk trapesium.
 const curveSeries = [];
 for (const algo of ["SA", "GA"]) {
   const c = DATA.curves[algo] || [];
   curveSeries.push(
-    { name: algo + " p10", type: "line", stack: algo, showSymbol: false, lineStyle: { opacity: 0 },
-      data: c.map(r => [r.eval, r.lo]), tooltip: { show: false } },
-    { name: algo + " pita", type: "line", stack: algo, showSymbol: false, lineStyle: { opacity: 0 },
-      areaStyle: { color: COLORS[algo], opacity: 0.15 }, data: c.map(r => [r.eval, r.hi - r.lo]), tooltip: { show: false } },
+    { name: algo + " pita", type: "custom", silent: true, z: 1, clip: true, tooltip: { show: false },
+      data: c.flatMap(r => [[r.eval, r.lo], [r.eval, r.hi]]),
+      renderItem: (params, api) => {
+        if (params.dataIndex !== 0) return null;          // poligon cukup digambar sekali
+        const atas = c.map(r => api.coord([r.eval, r.hi]));
+        const bawah = c.map(r => api.coord([r.eval, r.lo])).reverse();
+        return { type: "polygon", shape: { points: atas.concat(bawah) }, style: { fill: COLORS[algo], opacity: 0.14 } };
+      } },
     { name: algo, type: "line", showSymbol: false, color: COLORS[algo], lineStyle: { width: 2.5 },
       data: c.map(r => [r.eval, r.mean]) },
   );
@@ -110,8 +115,8 @@ function box(id, title, key, yName) {
     xAxis: { type: "category", data: ["SA", "GA"] },
     yAxis: { type: "value", name: yName, scale: true },
     series: [{ type: "boxplot", data: [
-      { value: DATA[key].SA, itemStyle: { color: "#e0f2fe", borderColor: COLORS.SA } },
-      { value: DATA[key].GA, itemStyle: { color: "#d1fae5", borderColor: COLORS.GA } },
+      { value: DATA[key].SA, itemStyle: { color: "#dbeafe", borderColor: COLORS.SA, borderWidth: 2 } },
+      { value: DATA[key].GA, itemStyle: { color: "#d8eee0", borderColor: COLORS.GA, borderWidth: 2 } },
     ] }],
   });
 }

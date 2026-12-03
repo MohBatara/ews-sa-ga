@@ -76,7 +76,7 @@
         </div>
 
         <button @click="run()" :disabled="loading"
-                class="w-full rounded bg-emerald-700 py-2 font-medium text-white hover:bg-emerald-800 disabled:opacity-50">
+                class="w-full rounded bg-sky-700 py-2 font-medium text-white hover:bg-sky-800 disabled:opacity-50">
           <span x-show="!loading">Jalankan GA</span>
           <span x-show="loading">Menjalankan&hellip;</span>
         </button>
@@ -125,7 +125,7 @@
         </p>
         <div class="mt-3 flex flex-wrap gap-2">
           <template x-for="v in (res ? res.evaluation.variables : [])" :key="v">
-            <span class="rounded bg-emerald-50 px-2 py-1 font-mono text-xs text-emerald-800 ring-1 ring-emerald-200" x-text="v"></span>
+            <span class="rounded-full bg-sky-50 px-2.5 py-1 font-mono text-xs text-sky-800 ring-1 ring-sky-200" x-text="v"></span>
           </template>
         </div>
       </div>
@@ -174,7 +174,7 @@ function gaPage() {
           { name: "BIC rata-rata populasi", type: "line", showSymbol: false, lineStyle: { width: 1 },
             color: "#94a3b8", data: h.map(r => [r.n_eval, r.bic_mean]) },
           { name: "BIC terbaik", type: "line", step: "end", showSymbol: false, lineStyle: { width: 2.5 },
-            color: "#047857", data: h.map(r => [r.n_eval, r.bic_best]) },
+            color: "#1f8a55", data: h.map(r => [r.n_eval, r.bic_best]) },
         ],
       }, true);
 

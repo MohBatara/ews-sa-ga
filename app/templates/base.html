@@ -4,20 +4,87 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}EWS Pasar Keuangan{% endblock %} | Laboratorium Model EWS</title>
-  <!-- Pustaka disimpan lokal di app/static agar aplikasi tetap jalan tanpa internet -->
+  <!-- Pustaka dan huruf disimpan lokal di app/static agar aplikasi tetap jalan tanpa internet -->
   <script src="/static/tailwind.js"></script>
+  <script>
+    // Tema warna laboratorium (padanan file konfigurasi tema).
+    // "slate" dipetakan ke abu-abu netral dan "sky" ke hijau utama, sehingga kelas yang sudah dipakai
+    // di semua halaman lab (text-slate-500, bg-sky-700, dan seterusnya) ikut berganti tanpa disunting satu per satu.
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: { sans: ['"Plus Jakarta Sans"', "ui-sans-serif", "system-ui", "sans-serif"] },
+          colors: {
+            slate: { 50: "#fafafa", 100: "#f4f4f5", 200: "#e7e7e9", 300: "#d4d4d8", 400: "#a1a1aa", 500: "#71717a",
+                     600: "#52525b", 700: "#3f3f46", 800: "#27272a", 900: "#18181b", 950: "#09090b" },
+            sky:   { 50: "#eef7f1", 100: "#d8eee0", 200: "#b2dcc3", 300: "#82c4a0", 400: "#4fa87a", 500: "#2c9563",
+                     600: "#1f8a55", 700: "#18794a", 800: "#14623d", 900: "#114f33", 950: "#082c1c" },
+          },
+        },
+      },
+    };
+  </script>
   <script defer src="/static/alpine.min.js"></script>
   <script src="/static/echarts.min.js"></script>
   <style>
+    @font-face { font-family: "Plus Jakarta Sans"; font-weight: 400; font-display: swap; src: url(/static/fonts/plus-jakarta-sans-latin-400-normal.woff2) format("woff2"); }
+    @font-face { font-family: "Plus Jakarta Sans"; font-weight: 500; font-display: swap; src: url(/static/fonts/plus-jakarta-sans-latin-500-normal.woff2) format("woff2"); }
+    @font-face { font-family: "Plus Jakarta Sans"; font-weight: 600; font-display: swap; src: url(/static/fonts/plus-jakarta-sans-latin-600-normal.woff2) format("woff2"); }
+    @font-face { font-family: "Plus Jakarta Sans"; font-weight: 700; font-display: swap; src: url(/static/fonts/plus-jakarta-sans-latin-700-normal.woff2) format("woff2"); }
+
+    :root { --hijau: #1f8a55; --hijau-tua: #18794a; --latar: #efefef; }
     body { font-feature-settings: "tnum"; }            /* angka sama lebar: rapi di tabel & kartu */
-    .card { background: #fff; border: 1px solid #e2e8f0; border-radius: 0.875rem; box-shadow: 0 1px 2px rgba(15,23,42,.04); }
-    .label { font-size: .72rem; letter-spacing: .05em; text-transform: uppercase; color: #64748b; font-weight: 600; }
+    [x-cloak] { display: none !important; }
+
+    /* ---- Kartu: putih, sudut besar, tanpa garis tepi dan bayangan ----
+       Halaman lab memakai .card atau "rounded-lg bg-white"; keduanya diatur dari sini. */
+    .card { background: #fff; border-radius: 1.75rem; }
+    .isi-lab .card { border: 0; box-shadow: none; }
+    .isi-lab .rounded-lg.bg-white { border-radius: 1.75rem; box-shadow: none; }
+    .isi-lab :is(.card, .rounded-lg.bg-white):is(.p-4, .p-5) { padding: 1.5rem; }
+    .isi-lab .bg-slate-50 { background: #f6f6f6; }
+    .isi-lab :is(.rounded-xl, .rounded-lg).bg-slate-50 { border-radius: 1.25rem; }
+
+    /* Judul dan label */
+    .label { font-size: .875rem; color: #71717a; font-weight: 500; }
+    .isi-lab h1 { font-size: 1.375rem; font-weight: 600; letter-spacing: -.01em; color: #18181b; }
+    .isi-lab h2 { letter-spacing: -.01em; }
+
+    /* Tombol utama, isian, dan slider */
+    .isi-lab button:is(.bg-sky-700, .bg-slate-800, .bg-slate-900) { border-radius: 9999px; padding-top: .7rem; padding-bottom: .7rem; }
+    .isi-lab :is(select, input[type="number"], input[type="text"]) { border-radius: .875rem; background: #f6f6f6; border: 0;
+      box-shadow: none; padding: .6rem .8rem; outline: none; }
+    .isi-lab :is(select, input[type="number"], input[type="text"]):focus { box-shadow: 0 0 0 2px var(--hijau); background: #fff; }
+    .isi-lab input[type="range"] { accent-color: var(--hijau); }
+    .isi-lab input[type="file"]::file-selector-button { border-radius: 9999px; }
+
+    /* Tabel: kepala abu-abu tipis, baris disorot lembut saat kursor lewat */
+    .isi-lab table thead th { font-weight: 500; color: #71717a; font-size: .8125rem; text-transform: none; letter-spacing: 0; }
+    .isi-lab table tbody tr { transition: background-color .15s; }
+    .isi-lab table tbody tr:hover { background: #f6f6f6; }
+    .isi-lab table tbody tr:hover td:first-child { border-radius: .75rem 0 0 .75rem; }
+    .isi-lab table tbody tr:hover td:last-child { border-radius: 0 .75rem .75rem 0; }
+    .isi-lab code { background: #f4f4f5; border-radius: .4rem; padding: .05rem .35rem; font-size: .85em; }
+
+    /* Keterangan ikon bilah samping */
+    .tip { position: relative; }
+    .tip::after { content: attr(data-tip); position: absolute; left: calc(100% + 16px); top: 50%;
+                  transform: translateY(-50%) translateX(-4px); white-space: nowrap; pointer-events: none;
+                  background: #18181b; color: #fff; font-size: 12px; font-weight: 500; padding: 6px 10px;
+                  border-radius: 10px; opacity: 0; transition: opacity .15s, transform .15s; z-index: 50; }
+    .tip:hover::after, .tip:focus-visible::after { opacity: 1; transform: translateY(-50%); }
+
+    /* Ponsel: kartu sedikit lebih rapat dan angka besar diperkecil agar tidak meluber */
+    @media (max-width: 639px) {
+      .isi-lab :is(.card, .rounded-lg.bg-white):is(.p-4, .p-5) { padding: 1.125rem; }
+      .isi-lab .text-3xl { font-size: 1.5rem; line-height: 2rem; overflow-wrap: anywhere; }
+    }
   </style>
 </head>
 
-{# Ikon garis sederhana untuk menu #}
-{% macro icon(name) -%}
-<svg class="h-[18px] w-[18px] shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round">
+{# Ikon garis sederhana #}
+{% macro icon(name, ukuran="h-5 w-5") -%}
+<svg class="{{ ukuran }} shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round">
   {%- if name == "home" %}<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>
   {%- elif name == "pulse" %}<path d="M3 12h4l3-8 4 16 3-8h4"/>
   {%- elif name == "chart" %}<path d="M4 19V5M4 19h16M8 15l3-4 3 2 5-6"/>
@@ -28,80 +95,170 @@
   {%- elif name == "sliders" %}<path d="M4 6h10 M18 6h2 M4 12h4 M12 12h8 M4 18h12 M20 18h0 M16 4v4 M10 10v4 M18 16v4"/>
   {%- elif name == "refresh" %}<path d="M20 11a8 8 0 0 0-14.9-4M4 4v4h4 M4 13a8 8 0 0 0 14.9 4M20 20v-4h-4"/>
   {%- elif name == "book" %}<path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z M19 19v2H6"/>
+  {%- elif name == "globe" %}<path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z M3 12h18 M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z"/>
+  {%- elif name == "keluar" %}<path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3 M10 16l4-4-4-4 M14 12H4"/>
+  {%- elif name == "kalender" %}<path d="M4 6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z M4 10h16 M8 2v4 M16 2v4"/>
+  {%- elif name == "bawah" %}<path d="M6 9l6 6 6-6"/>
+  {%- elif name == "tanya" %}<path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6v.6 M12 17h.01"/>
+  {%- elif name == "grid" %}<path d="M4 4h6v6H4z M14 4h6v6h-6z M4 14h6v6H4z M14 14h6v6h-6z"/>
+  {%- elif name == "sinyal" %}<path d="M4 18h3V11H4z M10.5 18h3V6h-3z M17 18h3V14h-3z"/>
   {%- endif %}
 </svg>
 {%- endmacro %}
 
-<body class="bg-slate-100 text-slate-800 antialiased">
-<div class="flex min-h-screen">
+{# Nama pendek untuk menu atas; nama lengkap tetap dipakai sebagai judul di halaman #}
+{% set PENDEK = {"Model Peringatan": "Model", "Perbandingan SA vs GA": "Perbandingan", "Parameter & Skenario": "Parameter"} %}
+{# Pintasan ke situs publik di bilah samping #}
+{% set PUBLIK = [("/", "Beranda situs publik", "home"), ("/sinyal", "Sinyal & Riwayat", "sinyal"), ("/indikator", "Indikator Pasar", "chart")] %}
+{% set BULAN = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"] %}
+{% set tgl = status.date.split("-") %}
+{% set tanggal_data = (tgl[2]|int)|string + " " + BULAN[tgl[1]|int - 1] + " " + tgl[0] %}
 
-  <!-- ================= Sidebar ================= -->
-  <aside class="sticky top-0 flex h-screen w-64 shrink-0 flex-col bg-slate-950 text-slate-300">
-    <div class="flex items-center gap-3 px-5 py-6">
-      <div class="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-sky-500 to-indigo-600 text-white">
-        {{ icon("pulse") }}
-      </div>
-      <div>
-        <div class="font-semibold leading-tight text-white">Laboratorium Model</div>
-        <div class="text-xs text-slate-400">EWS tekanan pasar keuangan</div>
-      </div>
-    </div>
+{% macro ikon_samping(url, label, ic) -%}
+<a href="{{ url }}" data-tip="{{ label }}" aria-label="{{ label }}"
+   class="tip flex h-11 w-11 items-center justify-center rounded-full transition
+          {{ 'bg-sky-600 text-white shadow-[0_6px_16px_-6px_rgba(31,138,85,.7)]' if path == url else 'text-slate-500 hover:bg-slate-100 hover:text-slate-900' }}">{{ icon(ic) }}</a>
+{%- endmacro %}
 
-    <nav class="flex-1 overflow-y-auto px-3 pb-6">
-      {% for section, items in menu %}
-        <div class="mb-2 mt-5 px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-500">{{ section }}</div>
-        {% for url, label, ic in items %}
-          <a href="{{ url }}"
-             class="mb-0.5 flex items-center gap-3 rounded-lg px-3 py-2 text-sm transition
-                    {{ 'bg-white/10 text-white' if path == url else 'hover:bg-white/5 hover:text-white' }}">
-            {{ icon(ic) }}<span>{{ label }}</span>
-          </a>
-        {% endfor %}
+<body class="min-h-screen bg-[#efefef] font-sans text-slate-800 antialiased">
+<div class="mx-auto max-w-[1600px] px-4 py-4 lg:px-6 lg:py-5">
+
+  <!-- ================= Bilah atas ================= -->
+  <!-- Pembungkus berlatar abu-abu menutup celah di atas bilah, jadi isi halaman tidak terlihat menembus saat digulir -->
+  <div class="sticky top-0 z-30 -mx-4 -mt-4 bg-[#efefef] px-4 pt-4 lg:-mx-6 lg:-mt-5 lg:px-6 lg:pt-5">
+  <header class="flex items-center gap-4 rounded-full bg-white px-3 py-3 shadow-[0_10px_30px_-22px_rgba(0,0,0,.35)] lg:px-4">
+    <a href="/model" class="flex shrink-0 items-center gap-2.5 pl-1">
+      <span class="flex h-10 w-10 items-center justify-center rounded-full bg-sky-600 text-white">{{ icon("pulse") }}</span>
+      <span class="hidden text-xl font-bold tracking-tight text-sky-700 sm:block">Lab EWS</span>
+    </a>
+
+    <!-- Menu utama: halaman analisis -->
+    <nav class="mx-auto flex min-w-0 items-center gap-1 overflow-x-auto rounded-full bg-slate-100 p-1.5">
+      {% for url, label, ic in menu[0][1] %}
+        <a href="{{ url }}" title="{{ label }}"
+           class="whitespace-nowrap rounded-full px-4 py-2 text-sm font-medium transition lg:px-5
+                  {{ 'bg-white text-slate-900 shadow-[0_2px_8px_-3px_rgba(0,0,0,.18)]' if path == url else 'text-slate-500 hover:text-slate-900' }}">{{ PENDEK.get(label, label) }}</a>
       {% endfor %}
     </nav>
 
-    <div class="border-t border-white/10 px-3 py-4">
-      <a href="/" class="mb-1 flex items-center gap-3 rounded-lg px-3 py-2 text-sm hover:bg-white/5 hover:text-white">
-        {{ icon("home") }}<span>Situs EWS publik</span></a>
-      <div class="flex items-center justify-between px-3 pt-2 text-xs text-slate-500">
-        <span>Masuk sebagai <b class="text-slate-300">{{ user }}</b></span>
-        <a href="/keluar" class="rounded px-2 py-1 text-slate-300 ring-1 ring-white/15 hover:bg-white/10">Keluar</a>
+    <!-- Status EWS, tombol bulat, dan akun -->
+    <div class="flex shrink-0 items-center gap-2">
+      <a href="/" title="Status EWS hari ini"
+         class="hidden items-center gap-2 rounded-full px-3.5 py-2.5 text-sm font-medium xl:flex
+                {{ 'bg-red-50 text-red-700' if status.alarm else 'bg-sky-50 text-sky-800' }}">
+        <span class="relative flex h-2 w-2">
+          {% if status.alarm %}<span class="absolute inline-flex h-full w-full animate-ping rounded-full bg-red-400 opacity-75"></span>{% endif %}
+          <span class="relative inline-flex h-2 w-2 rounded-full {{ 'bg-red-500' if status.alarm else 'bg-sky-600' }}"></span>
+        </span>
+        {{ "Waspada" if status.alarm else "Normal" }} {{ "%.0f"|format(status.p * 100) }}%
+      </a>
+      <a href="/panduan" title="Panduan" aria-label="Panduan"
+         class="hidden h-11 w-11 items-center justify-center rounded-full bg-slate-100 text-slate-700 hover:bg-slate-200 md:flex">{{ icon("tanya") }}</a>
+      <a href="/data" title="Pembaruan data" aria-label="Pembaruan data"
+         class="relative hidden h-11 w-11 items-center justify-center rounded-full bg-slate-100 text-slate-700 hover:bg-slate-200 md:flex">
+        {{ icon("refresh") }}
+        {% if data_age > 4 %}<span class="absolute right-2.5 top-2.5 h-2 w-2 rounded-full bg-amber-500 ring-2 ring-slate-100"></span>{% endif %}
+      </a>
+      <div class="relative" x-data="{ buka: false }" @click.outside="buka = false" @keydown.escape.window="buka = false">
+        <button type="button" @click="buka = !buka" class="flex items-center gap-1 rounded-full p-0.5 pr-1 hover:bg-slate-100" aria-label="Menu akun">
+          <span class="flex h-11 w-11 items-center justify-center rounded-full bg-gradient-to-br from-sky-500 to-sky-800 text-sm font-semibold uppercase text-white ring-2 ring-white">{{ (user or "?")[:1] }}</span>
+          <span class="text-slate-400">{{ icon("bawah", "h-4 w-4") }}</span>
+        </button>
+        <div x-show="buka" x-cloak x-transition.opacity
+             class="absolute right-0 top-full mt-3 w-60 rounded-3xl bg-white p-2 shadow-xl ring-1 ring-black/5">
+          <div class="px-3 py-2.5">
+            <div class="text-sm font-semibold text-slate-900">{{ user }}</div>
+            <div class="text-xs text-slate-500">Pengelola laboratorium</div>
+          </div>
+          <a href="/" class="flex items-center gap-2.5 rounded-2xl px-3 py-2.5 text-sm text-slate-700 hover:bg-slate-50">{{ icon("globe", "h-4 w-4") }}Situs EWS publik</a>
+          <a href="/keluar" class="flex items-center gap-2.5 rounded-2xl px-3 py-2.5 text-sm text-red-600 hover:bg-red-50">{{ icon("keluar", "h-4 w-4") }}Keluar</a>
+        </div>
       </div>
     </div>
-  </aside>
+  </header>
+  </div>
 
-  <!-- ================= Isi ================= -->
-  <div class="flex min-w-0 flex-1 flex-col">
-    <!-- Bilah atas: tanggal data & status EWS tampil di semua halaman -->
-    <header class="sticky top-0 z-10 flex items-center justify-between border-b border-slate-200 bg-white/80 px-8 py-3 backdrop-blur">
-      <div class="text-sm text-slate-500">{% block crumb %}{% endblock %}</div>
-      <div class="flex items-center gap-3 text-sm">
-        {% if data_age > 4 %}
-          <a href="/data" class="rounded-full bg-amber-50 px-3 py-1 font-medium text-amber-700 ring-1 ring-amber-200 hover:bg-amber-100">
-            Data tertinggal {{ data_age }} hari, perbarui sekarang</a>
-        {% endif %}
-        <span class="text-slate-500">Data per <b class="text-slate-700">{{ status.date }}</b></span>
-        <a href="/" class="flex items-center gap-2 rounded-full px-3 py-1 font-medium
-                  {{ 'bg-red-50 text-red-700 ring-1 ring-red-200' if status.alarm else 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200' }}">
-          <span class="relative flex h-2 w-2">
-            {% if status.alarm %}<span class="absolute inline-flex h-full w-full animate-ping rounded-full bg-red-400 opacity-75"></span>{% endif %}
-            <span class="relative inline-flex h-2 w-2 rounded-full {{ 'bg-red-500' if status.alarm else 'bg-emerald-500' }}"></span>
-          </span>
-          {{ "Waspada" if status.alarm else "Normal" }} {{ "%.0f"|format(status.p * 100) }}%
-        </a>
+  <!-- Sapaan dan info data -->
+  <div class="mt-8 flex flex-wrap items-center justify-between gap-4 lg:pl-[88px]">
+    <h2 class="text-3xl font-medium tracking-tight text-slate-900 lg:text-[2.6rem] lg:leading-tight">
+      Selamat datang kembali, <span class="text-slate-400">{{ user }}</span>
+    </h2>
+    <div class="flex flex-wrap items-center gap-2">
+      <span class="flex items-center gap-2 rounded-full px-4 py-3 text-sm font-medium
+                   {{ 'bg-amber-50 text-amber-800' if data_age > 4 else 'bg-white text-slate-700' }}">
+        {{ icon("kalender", "h-[18px] w-[18px]") }} Data per {{ tanggal_data }}{% if data_age > 4 %}, tertinggal {{ data_age }} hari{% endif %}
+      </span>
+      <a href="/data" class="flex items-center gap-2 rounded-full bg-white px-4 py-3 text-sm font-medium text-slate-900 hover:bg-slate-50">
+        {{ icon("refresh", "h-[18px] w-[18px]") }} Perbarui data
+      </a>
+    </div>
+  </div>
+
+  <div class="mt-6 flex gap-6">
+
+    <!-- ================= Bilah samping ikon ================= -->
+    <aside class="sticky top-28 hidden h-[calc(100vh-13rem)] w-16 shrink-0 flex-col justify-between lg:flex">
+      <div class="flex flex-col gap-4">
+        <div class="flex flex-col items-center gap-2 rounded-full bg-white p-2.5">
+          {% for url, label, ic in menu[1][1] %}{{ ikon_samping(url, label, ic) }}{% endfor %}
+        </div>
+        <div class="flex flex-col items-center gap-2 rounded-full bg-white p-2.5">
+          {% for url, label, ic in PUBLIK %}{{ ikon_samping(url, label, ic) }}{% endfor %}
+        </div>
       </div>
-    </header>
+      <div class="flex flex-col items-center gap-2 rounded-full bg-white p-2.5">
+        {{ ikon_samping("/panduan#masalah", "Masalah yang sering muncul", "tanya") }}
+        <a href="/keluar" data-tip="Keluar" aria-label="Keluar"
+           class="tip flex h-11 w-11 items-center justify-center rounded-full text-slate-500 hover:bg-red-50 hover:text-red-600">{{ icon("keluar") }}</a>
+      </div>
+    </aside>
 
-    <main class="flex-1 px-8 py-8">
+    <!-- ================= Isi ================= -->
+    <main class="isi-lab min-w-0 flex-1 pb-28 lg:pb-10">
       {% block content %}{% endblock %}
     </main>
   </div>
 </div>
 
+<!-- Menu bawah untuk layar kecil, pengganti bilah samping -->
+<nav class="fixed inset-x-3 bottom-3 z-30 flex items-center justify-around rounded-full bg-white p-2 shadow-lg ring-1 ring-black/5 lg:hidden">
+  {% for url, label, ic in menu[1][1] %}
+    <a href="{{ url }}" aria-label="{{ label }}" class="flex h-11 w-11 items-center justify-center rounded-full {{ 'bg-sky-600 text-white' if path == url else 'text-slate-500' }}">{{ icon(ic) }}</a>
+  {% endfor %}
+  <a href="/" aria-label="Situs EWS publik" class="flex h-11 w-11 items-center justify-center rounded-full text-slate-500">{{ icon("globe") }}</a>
+  <a href="/keluar" aria-label="Keluar" class="flex h-11 w-11 items-center justify-center rounded-full text-slate-500">{{ icon("keluar") }}</a>
+</nav>
+
 <script>
   // Format angka gaya Indonesia (koma desimal, titik ribuan) untuk semua halaman
   const fmt = (v, d = 1) => Number(v).toLocaleString("id-ID", { minimumFractionDigits: d, maximumFractionDigits: d });
   const pct = (v, d = 1) => fmt(v * 100, d) + "%";
+
+  // Tema grafik laboratorium: huruf, warna, garis bantu tipis, batang bersudut bulat, tooltip putih.
+  // echarts.init dibungkus agar semua grafik di halaman lab otomatis memakai tema ini.
+  (function () {
+    const huruf = '"Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif';
+    const angkaID = v => (typeof v === "number" ? v.toLocaleString("id-ID", { maximumFractionDigits: 4 }) : v);
+    const sumbu = { axisLine: { lineStyle: { color: "#e4e4e7" } }, axisTick: { show: false },
+                    axisLabel: { color: "#71717a", fontSize: 12 }, splitLine: { lineStyle: { color: "#f1f1f2" } },
+                    nameTextStyle: { color: "#71717a", fontSize: 12 } };
+    echarts.registerTheme("lab", {
+      color: ["#1f8a55", "#2563eb", "#f59e0b", "#7c3aed", "#a1a1aa"],
+      textStyle: { fontFamily: huruf, color: "#3f3f46" },
+      title: { textStyle: { fontFamily: huruf, fontSize: 14, fontWeight: 600, color: "#18181b" } },
+      legend: { icon: "roundRect", itemWidth: 12, itemHeight: 12, itemGap: 16, textStyle: { color: "#52525b", fontSize: 12 } },
+      tooltip: { backgroundColor: "#fff", borderColor: "#e4e4e7", borderWidth: 1, padding: [10, 12],
+                 textStyle: { color: "#27272a", fontSize: 13 }, extraCssText: "border-radius:14px;box-shadow:0 12px 30px -12px rgba(0,0,0,.25);" },
+      categoryAxis: sumbu, timeAxis: sumbu,
+      valueAxis: { ...sumbu, axisLabel: { ...sumbu.axisLabel, formatter: angkaID } },   // 2.040 dan 0,5 (format Indonesia)
+      logAxis: { ...sumbu, axisLabel: { ...sumbu.axisLabel, formatter: angkaID } },
+      bar: { itemStyle: { borderRadius: [8, 8, 8, 8] } },
+      line: { symbolSize: 6, lineStyle: { width: 2.5 } },
+    });
+    const asli = echarts.init;
+    echarts.init = (el, tema, opsi) => asli(el, tema || "lab", opsi);
+  })();
+
   // Semua grafik ECharts ikut menyesuaikan ukuran jendela
   window.addEventListener("resize", () => document.querySelectorAll("[_echarts_instance_]")
     .forEach(el => echarts.getInstanceByDom(el).resize()));
