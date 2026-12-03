@@ -32,10 +32,12 @@ PROJECT_DIR = Path(__file__).resolve().parent.parent
 APP_DIR = PROJECT_DIR / "app"
 RESULTS_DIR = PROJECT_DIR / "results"
 sys.path.insert(0, str(PROJECT_DIR / "src"))     # agar modul di src/ (model, sa, ga) bisa diimpor
-from model import (BICObjective, auc, choose_cutoff, classify_metrics,  # noqa: E402
-                   fit_logit, load_dataset, predict_proba)
+from model import (DATA_FILE, BICObjective, auc, choose_cutoff,  # noqa: E402
+                   classify_metrics, fit_logit, load_dataset, predict_proba)
 from ga import DEFAULT_PARAMS as GA_DEFAULTS, run_ga  # noqa: E402
 from sa import DEFAULT_PARAMS as SA_DEFAULTS, run_sa  # noqa: E402
+
+HORIZON_DAYS = 10    # sama dengan HORIZON di prepare_data.py: target = tekanan dalam 10 hari bursa ke depan
 
 app = FastAPI(title="Dashboard SA & GA - Seleksi Variabel EWS")
 app.mount("/static", StaticFiles(directory=APP_DIR / "static"), name="static")
@@ -99,8 +101,8 @@ MENU = [
     ("/ga", "Genetic Algorithm", True),
     ("/perbandingan", "Perbandingan", True),
     ("/parameter", "Parameter & Skenario", True),
-    ("/ews", "Hasil EWS", False),
-    ("/panduan", "Panduan", False),
+    ("/ews", "Hasil EWS", True),
+    ("/panduan", "Panduan", True),
 ]
 
 
@@ -281,3 +283,84 @@ def halaman_perbandingan(request: Request):
 @app.get("/parameter", response_class=HTMLResponse)
 def halaman_parameter(request: Request):
     return render(request, "parameter.html", data=get_param_results())
+
+
+# ----------------------------------------------------------------------
+# Hasil EWS: model terpilih SA/GA dipakai sebagai sistem peringatan dini
+# ----------------------------------------------------------------------
+def fit_and_score(cols: np.ndarray) -> dict:
+    """Estimasi logit di data latih dengan kolom terpilih, lalu hitung peluang & metrik."""
+    d = get_data()
+    beta, _ = fit_logit(d["X_train"][:, cols], d["y_train"])
+    p_tr = predict_proba(beta, d["X_train"][:, cols])
+    p_te = predict_proba(beta, d["X_test"][:, cols])
+    p_new = predict_proba(beta, d["X_latest"][:, cols])
+    c = choose_cutoff(d["y_train"], p_tr)
+    m = classify_metrics(d["y_test"], p_te, c)
+    return {"beta": beta, "p_test": p_te, "p_latest": p_new, "cutoff": c, "n_vars": len(cols),
+            "auc_train": auc(d["y_train"], p_tr), "auc_test": auc(d["y_test"], p_te),
+            **{key: float(v) for key, v in m.items()}}
+
+
+def stress_episodes(stress: np.ndarray, alarm: np.ndarray, dates, gap: int = 20) -> list[dict]:
+    """Kelompokkan hari tekanan menjadi episode (jeda > gap hari bursa = episode baru), lalu cek
+    apakah ada alarm dalam HORIZON_DAYS hari bursa SEBELUM episode dimulai (peringatan dini)."""
+    pos = np.flatnonzero(stress == 1)
+    if len(pos) == 0:
+        return []
+    groups, start = [], pos[0]
+    for a, b in zip(pos[:-1], pos[1:]):
+        if b - a > gap:
+            groups.append((start, a)); start = b
+    groups.append((start, pos[-1]))
+    out = []
+    for s, e in groups:
+        window = np.flatnonzero(alarm[max(0, s - HORIZON_DAYS):s])
+        lead = int(min(s, HORIZON_DAYS) - window[0]) if len(window) else 0
+        out.append({"mulai": str(dates[s].date()), "selesai": str(dates[e].date()),
+                    "hari_tekanan": int(stress[s:e + 1].sum()),
+                    "terdeteksi": bool(len(window)), "hari_lebih_awal": lead})
+    return out
+
+
+@lru_cache
+def get_ews() -> dict:
+    d = get_data()
+    df = pd.read_csv(DATA_FILE, parse_dates=["date"], index_col="date")
+    best = get_best_solution()
+    names = d["names"]
+    sel = np.array([names.index(v) for v in best["variables"]]) if best else np.arange(d["k"])
+    chosen, full = fit_and_score(sel), fit_and_score(np.arange(d["k"]))
+
+    stress_test = df.loc[d["dates_test"], "stress"].to_numpy()
+    alarm = chosen["p_test"] >= chosen["cutoff"]
+    episodes = stress_episodes(stress_test, alarm, d["dates_test"])
+
+    coefs = sorted(({"variabel": names[j], "beta": float(b)} for j, b in zip(sel, chosen["beta"][1:])),
+                   key=lambda r: abs(r["beta"]), reverse=True)
+    p_last = float(chosen["p_latest"][-1])
+    metric_keys = ["n_vars", "auc_train", "auc_test", "cutoff", "sensitivitas", "spesifisitas", "presisi"]
+    return {
+        "from_search": best is not None,
+        "metrics": {"terpilih": {k: float(chosen[k]) for k in metric_keys},
+                    "penuh": {k: float(full[k]) for k in metric_keys}},
+        "series": {"dates": [str(x.date()) for x in d["dates_test"]] + [str(x.date()) for x in d["dates_latest"]],
+                   "p": [float(v) for v in np.concatenate([chosen["p_test"], chosen["p_latest"]])],
+                   "stress": [int(v) for v in df.loc[d["dates_test"], "stress"]] + [int(v) for v in df.loc[d["dates_latest"], "stress"]],
+                   "n_test": len(d["dates_test"])},
+        "coefs": coefs, "episodes": episodes,
+        "latest": {"date": str(d["dates_latest"][-1].date()), "p": p_last, "cutoff": chosen["cutoff"],
+                   "alarm": p_last >= chosen["cutoff"],
+                   "recent": [{"date": str(x.date()), "p": float(v)} for x, v in zip(d["dates_latest"], chosen["p_latest"])]},
+        "horizon": HORIZON_DAYS,
+    }
+
+
+@app.get("/ews", response_class=HTMLResponse)
+def halaman_ews(request: Request):
+    return render(request, "ews.html", data=get_ews())
+
+
+@app.get("/panduan", response_class=HTMLResponse)
+def halaman_panduan(request: Request):
+    return render(request, "panduan.html")
