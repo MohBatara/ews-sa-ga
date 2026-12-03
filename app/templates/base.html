@@ -42,8 +42,8 @@
         {{ icon("pulse") }}
       </div>
       <div>
-        <div class="font-semibold leading-tight text-white">EWS Indonesia</div>
-        <div class="text-xs text-slate-400">Tekanan pasar keuangan</div>
+        <div class="font-semibold leading-tight text-white">Laboratorium Model</div>
+        <div class="text-xs text-slate-400">EWS tekanan pasar keuangan</div>
       </div>
     </div>
 
@@ -60,8 +60,13 @@
       {% endfor %}
     </nav>
 
-    <div class="border-t border-white/10 px-5 py-4 text-xs text-slate-500">
-      Model logit + seleksi variabel<br>Simulated Annealing &amp; Genetic Algorithm
+    <div class="border-t border-white/10 px-3 py-4">
+      <a href="/" class="mb-1 flex items-center gap-3 rounded-lg px-3 py-2 text-sm hover:bg-white/5 hover:text-white">
+        {{ icon("home") }}<span>Situs EWS publik</span></a>
+      <div class="flex items-center justify-between px-3 pt-2 text-xs text-slate-500">
+        <span>Masuk sebagai <b class="text-slate-300">{{ user }}</b></span>
+        <a href="/keluar" class="rounded px-2 py-1 text-slate-300 ring-1 ring-white/15 hover:bg-white/10">Keluar</a>
+      </div>
     </div>
   </aside>
 

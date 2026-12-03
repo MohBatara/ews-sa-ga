@@ -1,0 +1,41 @@
+{% extends "base_public.html" %}
+{% block title %}Masuk Laboratorium{% endblock %}
+
+{% block content %}
+<div class="mx-auto max-w-md py-10">
+  <div class="card p-8">
+    <div class="flex h-12 w-12 items-center justify-center rounded-xl bg-slate-900 text-white">
+      <svg class="h-6 w-6" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z M12 12l8-4.5 M12 12v9 M12 12L4 7.5"/></svg>
+    </div>
+    <h1 class="mt-5 text-2xl font-bold tracking-tight text-slate-900">Masuk Laboratorium Model</h1>
+    <p class="mt-1 text-sm text-slate-500">
+      Laboratorium berisi model statistik di balik EWS: seleksi variabel dengan Simulated Annealing dan Genetic Algorithm,
+      perbandingan, analisis parameter, dan pengelolaan data.
+    </p>
+
+    {% if error %}
+      <div class="mt-5 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700 ring-1 ring-red-200">{{ error }}</div>
+    {% endif %}
+    {% if no_users %}
+      <div class="mt-5 rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-800 ring-1 ring-amber-200">
+        Belum ada akun. Buat dari Terminal di folder proyek:<br>
+        <code class="text-xs">python -m app.auth tambah &lt;nama_pengguna&gt;</code>
+      </div>
+    {% endif %}
+
+    <form method="post" action="/masuk" class="mt-6 space-y-4">
+      <input type="hidden" name="next" value="{{ next }}">
+      <label class="block text-sm font-medium text-slate-700">Nama pengguna
+        <input name="username" autocomplete="username" required autofocus
+               class="mt-1 w-full rounded-lg px-3 py-2.5 ring-1 ring-slate-300 focus:outline-none focus:ring-2 focus:ring-sky-600">
+      </label>
+      <label class="block text-sm font-medium text-slate-700">Kata sandi
+        <input name="password" type="password" autocomplete="current-password" required
+               class="mt-1 w-full rounded-lg px-3 py-2.5 ring-1 ring-slate-300 focus:outline-none focus:ring-2 focus:ring-sky-600">
+      </label>
+      <button type="submit" class="w-full rounded-lg bg-slate-900 py-2.5 font-medium text-white hover:bg-slate-800">Masuk</button>
+    </form>
+  </div>
+  <p class="mt-4 text-center text-sm text-slate-500"><a href="/" class="hover:underline">&larr; Kembali ke situs EWS</a></p>
+</div>
+{% endblock %}

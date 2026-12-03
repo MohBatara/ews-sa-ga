@@ -3,3 +3,5 @@
 __pycache__/
 .DS_Store
 data/update_log.json
+data/users.json
+data/.session_secret

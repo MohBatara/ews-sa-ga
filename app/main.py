@@ -8,9 +8,11 @@ Susunan berkas, dengan padanan Laravel:
   - app/main.py         rute + "controller" (berkas ini) ~ routes/web.php + Controllers
   - app/templates/      tampilan (Jinja2)             ~ resources/views (Blade)
 
-Menu dibagi dua kelompok:
-  1. Pemantauan EWS      : untuk pengguna EWS (ringkasan, sinyal & riwayat, indikator pasar)
-  2. Model & Metodologi  : untuk memahami bagaimana model dibangun (SA, GA, perbandingan, dst.)
+Aplikasi dibagi dua bagian:
+  1. Situs EWS publik (tanpa login)  : Beranda, Sinyal & Riwayat, Indikator Pasar   -> base_public.html
+  2. Laboratorium Model (wajib login): Model, SA, GA, Perbandingan, Parameter,
+                                       Pembaruan Data, Panduan                     -> base.html (sidebar)
+  Akun dibuat dari Terminal: python -m app.auth tambah <nama_pengguna>
 
 Cara menjalankan (dari folder proyek):
     uvicorn app.main:app --reload
@@ -24,16 +26,19 @@ import threading
 from contextlib import asynccontextmanager
 from datetime import date, datetime, timedelta
 from functools import lru_cache
+from urllib.parse import quote
 from zoneinfo import ZoneInfo
 
 import numpy as np
 import pandas as pd
-from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel, Field
+from starlette.middleware.sessions import SessionMiddleware
 
+from app import auth
 from app.core import APP_DIR, RESULTS_DIR, evaluate_solution, get_best_solution, get_data, records
 from app.ews_service import get_ews, get_market
 import update_data
@@ -96,41 +101,102 @@ async def lifespan(_app: FastAPI):
 
 app = FastAPI(title="EWS Tekanan Pasar Keuangan Indonesia", lifespan=lifespan)
 app.mount("/static", StaticFiles(directory=APP_DIR / "static"), name="static")
+# Sesi login disimpan di cookie bertanda tangan (berlaku 8 jam)
+app.add_middleware(SessionMiddleware, secret_key=auth.session_secret(), session_cookie="ews_lab",
+                   max_age=8 * 3600, same_site="lax")
 templates = Jinja2Templates(directory=APP_DIR / "templates")
 
 # Satu run SA/GA dijalankan bergantian (kunci), agar penghitung evaluasi
 # pada objek BIC bersama tidak tercampur bila tombol ditekan dua kali.
 RUN_LOCK = threading.Lock()
 
-# Menu: (judul kelompok, [(alamat, label, ikon), ...]). Ikon digambar di base.html.
-MENU = [
-    ("Pemantauan EWS", [
-        ("/", "Ringkasan", "home"),
-        ("/sinyal", "Sinyal & Riwayat", "pulse"),
-        ("/indikator", "Indikator Pasar", "chart"),
-        ("/data", "Pembaruan Data", "refresh"),
-    ]),
-    ("Model & Metodologi", [
+# Menu atas situs publik dan menu samping laboratorium
+PUBLIC_NAV = [("/", "Beranda"), ("/sinyal", "Sinyal & Riwayat"), ("/indikator", "Indikator Pasar"),
+              ("/#cara-kerja", "Cara Kerja"), ("/#faq", "FAQ")]
+LAB_MENU = [
+    ("Laboratorium Model", [
         ("/model", "Model Peringatan", "cube"),
         ("/sa", "Simulated Annealing", "flame"),
         ("/ga", "Genetic Algorithm", "dna"),
         ("/perbandingan", "Perbandingan SA vs GA", "scale"),
         ("/parameter", "Parameter & Skenario", "sliders"),
+    ]),
+    ("Pengelolaan", [
+        ("/data", "Pembaruan Data", "refresh"),
         ("/panduan", "Panduan", "book"),
     ]),
 ]
 
 
+# ----------------------------------------------------------------------
+# Login: halaman laboratorium memakai page_user, API laboratorium memakai api_user
+# ----------------------------------------------------------------------
+class LoginRequired(Exception):
+    def __init__(self, path: str):
+        self.path = path
+
+
+@app.exception_handler(LoginRequired)
+async def to_login(_request: Request, exc: LoginRequired):
+    return RedirectResponse(f"/masuk?next={quote(exc.path)}", status_code=303)
+
+
+def page_user(request: Request) -> str:
+    """Untuk halaman: belum login -> diarahkan ke /masuk (mirip middleware 'auth' di Laravel)."""
+    user = request.session.get("user")
+    if not user:
+        raise LoginRequired(request.url.path)
+    return user
+
+
+def api_user(request: Request) -> str:
+    """Untuk API: belum login -> 401."""
+    user = request.session.get("user")
+    if not user:
+        raise HTTPException(401, "Silakan masuk terlebih dahulu.")
+    return user
+
+
+def safe_next(path: str | None) -> str:
+    """Hanya izinkan alamat di dalam aplikasi ini (mencegah pengalihan ke situs lain)."""
+    return path if path and path.startswith("/") and not path.startswith("//") else "/model"
+
+
 def render(request: Request, template: str, **context) -> HTMLResponse:
-    """Kirim menu, status EWS terkini (untuk bilah atas), dan data halaman ke template."""
+    """Kirim menu, pengguna, status EWS terkini, dan data halaman ke template."""
     latest = get_ews()["latest"]
     age = (date.today() - date.fromisoformat(latest["date"])).days     # umur data dalam hari kalender
     return templates.TemplateResponse(request, template, {
-        "menu": MENU, "path": request.url.path, "status": latest, "data_age": age, **context})
+        "menu": LAB_MENU, "public_nav": PUBLIC_NAV, "path": request.url.path,
+        "user": request.session.get("user"), "status": latest, "data_age": age, **context})
+
+
+@app.get("/masuk", response_class=HTMLResponse)
+def halaman_masuk(request: Request, next: str | None = None):
+    if request.session.get("user"):
+        return RedirectResponse(safe_next(next), status_code=303)
+    return render(request, "masuk.html", next=safe_next(next), error=None, no_users=not auth.has_users())
+
+
+@app.post("/masuk", response_class=HTMLResponse)
+async def proses_masuk(request: Request, username: str = Form(...), password: str = Form(...),
+                       next: str = Form("/model")):
+    if await asyncio.to_thread(auth.verify, username.strip(), password):
+        request.session["user"] = username.strip()
+        return RedirectResponse(safe_next(next), status_code=303)
+    await asyncio.sleep(1)                          # perlambat tebakan kata sandi berulang
+    return render(request, "masuk.html", next=safe_next(next), error="Nama pengguna atau kata sandi salah.",
+                  no_users=not auth.has_users())
+
+
+@app.get("/keluar")
+def keluar(request: Request):
+    request.session.clear()
+    return RedirectResponse("/", status_code=303)
 
 
 # ======================================================================
-# 1. Pemantauan EWS
+# 1. Situs EWS publik (tanpa login)
 # ======================================================================
 @app.get("/", response_class=HTMLResponse)
 def ringkasan(request: Request):
@@ -148,7 +214,7 @@ def indikator(request: Request):
 
 
 @app.get("/data", response_class=HTMLResponse)
-def pembaruan_data(request: Request):
+def pembaruan_data(request: Request, user: str = Depends(page_user)):
     nxt = SCHEDULE["next"]
     hari = ["Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu", "Minggu"]
     label = f"{hari[nxt.weekday()]}, {nxt:%d-%m-%Y} pukul {nxt:%H.%M} WIB" if nxt else None
@@ -156,13 +222,14 @@ def pembaruan_data(request: Request):
 
 
 @app.post("/api/update")
-async def api_update():
+async def api_update(user: str = Depends(api_user)):
     """Tombol "Perbarui dari API": FRED + kurs USD/IDR Bank Indonesia."""
     return await asyncio.to_thread(do_update, True, None, "tombol dashboard")
 
 
 @app.post("/api/upload")
-async def api_upload(seri: str = Form(...), berkas: UploadFile = File(...)):
+async def api_upload(seri: str = Form(...), berkas: UploadFile = File(...),
+                     user: str = Depends(api_user)):
     """Unggah berkas CSV Investing.com untuk IHSG atau USD/IDR."""
     if seri not in ("ihsg", "usdidr"):
         raise HTTPException(400, "Seri harus ihsg atau usdidr")
@@ -181,10 +248,10 @@ def ews_lama():
 
 
 # ======================================================================
-# 2. Model & Metodologi
+# 2. Laboratorium Model (wajib login)
 # ======================================================================
 @app.get("/model", response_class=HTMLResponse)
-def model_peringatan(request: Request):
+def model_peringatan(request: Request, user: str = Depends(page_user)):
     d = get_data()
     return render(request, "model.html", ews=get_ews(), best=get_best_solution(),
                   k=d["k"], n_models=2 ** d["k"], n_train=len(d["y_train"]), n_test=len(d["y_test"]),
@@ -208,13 +275,13 @@ class SAParams(BaseModel):
 
 
 @app.get("/sa", response_class=HTMLResponse)
-def halaman_sa(request: Request):
+def halaman_sa(request: Request, user: str = Depends(page_user)):
     d = get_data()                                # pastikan data sudah dimuat sebelum tombol ditekan
     return render(request, "sa.html", k=d["k"], defaults={**SA_DEFAULTS, "max_eval": 5000})
 
 
 @app.post("/api/sa")
-def api_sa(params: SAParams):
+def api_sa(params: SAParams, user: str = Depends(api_user)):
     """Jalankan SA sekali dengan parameter dari formulir, kembalikan hasil dalam JSON
     (mirip return response()->json([...]) di Laravel)."""
     d = get_data()
@@ -252,13 +319,13 @@ class GAParams(BaseModel):
 
 
 @app.get("/ga", response_class=HTMLResponse)
-def halaman_ga(request: Request):
+def halaman_ga(request: Request, user: str = Depends(page_user)):
     d = get_data()
     return render(request, "ga.html", k=d["k"], defaults={**GA_DEFAULTS, "pm": 0.0, "max_eval": 5000})
 
 
 @app.post("/api/ga")
-def api_ga(params: GAParams):
+def api_ga(params: GAParams, user: str = Depends(api_user)):
     """Jalankan GA sekali. Generasi maksimum dibuat sangat besar agar GA berhenti
     karena anggaran evaluasi atau stagnasi (sama seperti pada tahap perbandingan)."""
     d = get_data()
@@ -334,15 +401,15 @@ def get_param_results() -> dict:
 
 
 @app.get("/perbandingan", response_class=HTMLResponse)
-def halaman_perbandingan(request: Request):
+def halaman_perbandingan(request: Request, user: str = Depends(page_user)):
     return render(request, "perbandingan.html", data=get_comparison())
 
 
 @app.get("/parameter", response_class=HTMLResponse)
-def halaman_parameter(request: Request):
+def halaman_parameter(request: Request, user: str = Depends(page_user)):
     return render(request, "parameter.html", data=get_param_results())
 
 
 @app.get("/panduan", response_class=HTMLResponse)
-def halaman_panduan(request: Request):
+def halaman_panduan(request: Request, user: str = Depends(page_user)):
     return render(request, "panduan.html")

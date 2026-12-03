@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="id" class="scroll-smooth">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Beranda{% endblock %} &middot; EWS Pasar Keuangan Indonesia</title>
+  <script src="/static/tailwind.js"></script>
+  <script defer src="/static/alpine.min.js"></script>
+  <script src="/static/echarts.min.js"></script>
+  <style>
+    body { font-feature-settings: "tnum"; }
+    .card { background: #fff; border: 1px solid #e2e8f0; border-radius: 1rem; box-shadow: 0 1px 2px rgba(15,23,42,.04); }
+    .label { font-size: .72rem; letter-spacing: .05em; text-transform: uppercase; color: #64748b; font-weight: 600; }
+    .eyebrow { font-size: .78rem; letter-spacing: .12em; text-transform: uppercase; font-weight: 700; color: #0369a1; }
+    [x-cloak] { display: none !important; }
+  </style>
+</head>
+<body class="bg-white text-slate-800 antialiased" x-data="{ menu: false }">
+
+<!-- ================= Menu atas ================= -->
+<header class="sticky top-0 z-30 border-b border-slate-200 bg-white/90 backdrop-blur">
+  <div class="mx-auto flex max-w-7xl items-center justify-between gap-6 px-6 py-3">
+    <a href="/" class="flex items-center gap-3">
+      <span class="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-sky-500 to-blue-800 text-white">
+        <svg class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg>
+      </span>
+      <span class="leading-tight">
+        <span class="block font-semibold text-slate-900">EWS Pasar Keuangan</span>
+        <span class="block text-xs text-slate-500">Peringatan dini tekanan pasar Indonesia</span>
+      </span>
+    </a>
+
+    <nav class="hidden items-center gap-1 lg:flex">
+      {% for url, label in public_nav %}
+        <a href="{{ url }}" class="rounded-lg px-3 py-2 text-sm font-medium
+           {{ 'text-sky-700' if path == url else 'text-slate-600 hover:bg-slate-50 hover:text-slate-900' }}">{{ label }}</a>
+      {% endfor %}
+    </nav>
+
+    <div class="hidden items-center gap-3 lg:flex">
+      <span class="flex items-center gap-2 rounded-full px-3 py-1 text-sm font-medium
+                   {{ 'bg-red-50 text-red-700 ring-1 ring-red-200' if status.alarm else 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200' }}">
+        <span class="h-2 w-2 rounded-full {{ 'bg-red-500' if status.alarm else 'bg-emerald-500' }}"></span>
+        {{ "Waspada" if status.alarm else "Normal" }}
+      </span>
+      {% if user %}
+        <a href="/model" class="rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800">Laboratorium Model</a>
+      {% else %}
+        <a href="/masuk" class="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">Masuk Lab</a>
+      {% endif %}
+    </div>
+
+    <button class="rounded-lg p-2 text-slate-600 hover:bg-slate-100 lg:hidden" @click="menu = !menu" aria-label="Menu">
+      <svg class="h-6 w-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+    </button>
+  </div>
+  <!-- Menu ponsel -->
+  <div x-show="menu" x-cloak class="border-t border-slate-100 px-6 py-3 lg:hidden">
+    {% for url, label in public_nav %}
+      <a href="{{ url }}" @click="menu = false" class="block rounded-lg px-3 py-2 text-sm text-slate-700 hover:bg-slate-50">{{ label }}</a>
+    {% endfor %}
+    <a href="{{ '/model' if user else '/masuk' }}" class="mt-2 block rounded-lg bg-slate-900 px-3 py-2 text-center text-sm font-medium text-white">
+      {{ "Laboratorium Model" if user else "Masuk Lab" }}</a>
+  </div>
+</header>
+
+{% block page %}
+  <main class="mx-auto max-w-7xl px-6 py-10">
+    {% block content %}{% endblock %}
+  </main>
+{% endblock %}
+
+<!-- ================= Footer ================= -->
+<footer class="mt-16 bg-slate-950 text-slate-400">
+  <div class="mx-auto grid max-w-7xl grid-cols-1 gap-10 px-6 py-12 md:grid-cols-3">
+    <div>
+      <div class="font-semibold text-white">EWS Pasar Keuangan Indonesia</div>
+      <p class="mt-2 text-sm leading-relaxed">
+        Sistem peringatan dini tekanan pasar rupiah dan saham. Final project Komputasi Statistik Intensif:
+        regresi logistik dengan seleksi variabel Simulated Annealing &amp; Genetic Algorithm.
+      </p>
+    </div>
+    <div>
+      <div class="font-semibold text-white">Jelajahi</div>
+      <ul class="mt-2 space-y-1 text-sm">
+        {% for url, label in public_nav %}<li><a href="{{ url }}" class="hover:text-white">{{ label }}</a></li>{% endfor %}
+        <li><a href="{{ '/model' if user else '/masuk' }}" class="hover:text-white">Laboratorium Model (login)</a></li>
+      </ul>
+    </div>
+    <div>
+      <div class="font-semibold text-white">Sumber data</div>
+      <p class="mt-2 text-sm leading-relaxed">
+        Kurs USD/IDR: Bank Indonesia (via Frankfurter API) dan Investing.com. IHSG: Investing.com.
+        VIX, yield AS, indeks dolar AS, Brent: FRED, Federal Reserve Bank of St. Louis.
+      </p>
+      <p class="mt-3 text-xs">Informasi di situs ini bukan rekomendasi investasi.</p>
+    </div>
+  </div>
+  <div class="border-t border-white/10 py-4 text-center text-xs">Data per {{ status.date }}</div>
+</footer>
+
+<script>
+  const fmt = (v, d = 1) => Number(v).toLocaleString("id-ID", { minimumFractionDigits: d, maximumFractionDigits: d });
+  const pct = (v, d = 1) => fmt(v * 100, d) + "%";
+  window.addEventListener("resize", () => document.querySelectorAll("[_echarts_instance_]")
+    .forEach(el => echarts.getInstanceByDom(el).resize()));
+</script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

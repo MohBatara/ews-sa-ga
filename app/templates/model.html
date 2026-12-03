@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% block title %}Model Peringatan{% endblock %}
-{% block crumb %}Model &amp; Metodologi / <b class="text-slate-700">Model Peringatan</b>{% endblock %}
+{% block crumb %}Laboratorium Model / <b class="text-slate-700">Model Peringatan</b>{% endblock %}
 
 {% block content %}
 {% set m = ews.metrics.terpilih %}
@@ -31,7 +31,7 @@
 <section class="card mt-6 p-6">
   <h2 class="text-lg font-semibold text-slate-900">Bagaimana indikator EWS dipilih</h2>
   <p class="mt-1 max-w-3xl text-sm text-slate-500">
-    Seleksi variabel dilakukan sekali pada tahap eksperimen. Model EWS di menu Pemantauan memakai hasil akhirnya.
+    Seleksi variabel dilakukan sekali pada tahap eksperimen. Model EWS di situs publik memakai hasil akhirnya.
   </p>
   <ol class="mt-5 grid grid-cols-1 gap-3 md:grid-cols-5">
     {% for no, judul, isi, berkas in [

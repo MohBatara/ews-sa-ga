@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% block title %}Panduan - Dashboard SA & GA{% endblock %}
-{% block crumb %}Model &amp; Metodologi / <b class="text-slate-700">Panduan</b>{% endblock %}
+{% block crumb %}Laboratorium Model / <b class="text-slate-700">Panduan</b>{% endblock %}
 
 {% block content %}
 <div class="max-w-4xl">
@@ -46,6 +46,9 @@ pip install -r requirements.txt
 uvicorn app.main:app</pre>
   <p class="mt-3 text-slate-700">
     Buka <code>http://127.0.0.1:8000</code> di browser. Hentikan server dengan Ctrl+C.
+    Situs EWS publik dapat dibuka tanpa login. Untuk Laboratorium Model (SA, GA, perbandingan, parameter,
+    pembaruan data), buat akun sekali dari Terminal dengan <code>python -m app.auth tambah &lt;nama_pengguna&gt;</code>,
+    lalu klik <b>Masuk Lab</b>.
     Data olahan (<code>data/processed/dataset.csv</code>) dan hasil eksperimen (<code>results/</code>) sudah disertakan,
     sehingga aplikasi langsung bisa dipakai tanpa mengunduh data ulang.
   </p>
