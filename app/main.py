@@ -112,7 +112,7 @@ RUN_LOCK = threading.Lock()
 
 # Menu atas situs publik dan menu samping laboratorium
 PUBLIC_NAV = [("/", "Beranda"), ("/sinyal", "Sinyal & Riwayat"), ("/indikator", "Indikator Pasar"),
-              ("/#cara-kerja", "Cara Kerja"), ("/#faq", "FAQ")]
+              ("/#simulasi", "Simulasi"), ("/#cara-kerja", "Cara Kerja"), ("/#faq", "FAQ")]
 LAB_MENU = [
     ("Laboratorium Model", [
         ("/model", "Model Peringatan", "cube"),
