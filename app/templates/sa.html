@@ -1,0 +1,186 @@
+{% extends "base.html" %}
+{% block title %}Simulated Annealing - Dashboard SA & GA{% endblock %}
+
+{% block content %}
+{# Seluruh halaman dikendalikan satu komponen Alpine: saPage() di bagian bawah #}
+<div x-data="saPage()">
+  <h1 class="text-2xl font-semibold">Simulated Annealing</h1>
+  <p class="mt-2 max-w-3xl text-slate-600">
+    Solusi = vektor biner (1 = variabel masuk model). Tetangga = balik satu bit.
+    Langkah memburuk diterima dengan peluang exp(&minus;&Delta;BIC / T); suhu turun T &larr; &alpha;T setiap L iterasi.
+  </p>
+
+  <div class="mt-6 grid grid-cols-1 gap-6 xl:grid-cols-4">
+
+    <!-- ================= Formulir parameter ================= -->
+    <div class="rounded-lg bg-white p-5 shadow-sm xl:col-span-1">
+      <h2 class="font-semibold">Parameter</h2>
+      <div class="mt-4 space-y-4 text-sm">
+        <label class="block">Solusi awal
+          <select x-model="p.init" class="mt-1 w-full rounded border-slate-300 p-2 ring-1 ring-slate-200">
+            <option value="acak">acak</option>
+            <option value="kosong">model kosong</option>
+            <option value="penuh">model penuh</option>
+          </select>
+        </label>
+        <label class="block">&alpha; (laju pendinginan): <b x-text="p.alpha"></b>
+          <input type="range" min="0.80" max="0.99" step="0.01" x-model.number="p.alpha" class="w-full">
+        </label>
+        <label class="block">L (iterasi per suhu)
+          <input type="number" min="1" max="500" x-model.number="p.L" class="mt-1 w-full rounded p-2 ring-1 ring-slate-200">
+        </label>
+        <label class="block">p<sub>0</sub> (peluang terima di awal &rarr; T<sub>0</sub>): <b x-text="p.p0"></b>
+          <input type="range" min="0.5" max="0.95" step="0.05" x-model.number="p.p0" class="w-full">
+        </label>
+        <label class="block">Anggaran evaluasi BIC
+          <input type="number" min="100" max="20000" step="500" x-model.number="p.max_eval" class="mt-1 w-full rounded p-2 ring-1 ring-slate-200">
+        </label>
+        <label class="block">Stagnasi (tingkat suhu tanpa perbaikan)
+          <input type="number" min="5" max="1000" x-model.number="p.stagnation" class="mt-1 w-full rounded p-2 ring-1 ring-slate-200">
+        </label>
+        <label class="block">Seed
+          <input type="number" min="0" x-model.number="p.seed" class="mt-1 w-full rounded p-2 ring-1 ring-slate-200">
+        </label>
+
+        <!-- Perkiraan panjang jadwal: temuan tahap 7, dihitung langsung di browser -->
+        <div class="rounded p-3 text-xs"
+             :class="schedule > p.max_eval ? 'bg-amber-50 text-amber-800' : 'bg-emerald-50 text-emerald-800'">
+          Panjang jadwal &asymp; L &times; ln(10<sup>&minus;4</sup>)/ln &alpha; =
+          <b x-text="schedule.toLocaleString('id-ID')"></b> evaluasi.
+          <span x-show="schedule > p.max_eval">Anggaran habis sebelum suhu mencapai T<sub>min</sub>.</span>
+          <span x-show="schedule <= p.max_eval">SA sempat mendingin penuh dalam anggaran.</span>
+        </div>
+
+        <button @click="run()" :disabled="loading"
+                class="w-full rounded bg-sky-700 py-2 font-medium text-white hover:bg-sky-800 disabled:opacity-50">
+          <span x-show="!loading">Jalankan SA</span>
+          <span x-show="loading">Menjalankan&hellip;</span>
+        </button>
+        <p x-show="error" x-text="error" class="text-xs text-red-600"></p>
+      </div>
+    </div>
+
+    <!-- ================= Hasil ================= -->
+    <div class="space-y-6 xl:col-span-3">
+      <template x-if="!res">
+        <div class="rounded-lg bg-white p-10 text-center text-slate-500 shadow-sm">
+          Atur parameter lalu tekan <b>Jalankan SA</b>.
+        </div>
+      </template>
+
+      <div x-show="res" class="grid grid-cols-2 gap-4 md:grid-cols-5">
+        <div class="rounded-lg bg-white p-4 shadow-sm"><div class="text-xs uppercase text-slate-500">BIC terbaik</div>
+          <div class="text-2xl font-semibold" x-text="res && res.best_bic.toFixed(2)"></div></div>
+        <div class="rounded-lg bg-white p-4 shadow-sm"><div class="text-xs uppercase text-slate-500">Variabel</div>
+          <div class="text-2xl font-semibold" x-text="res && res.evaluation.variables.length + ' / {{ k }}'"></div></div>
+        <div class="rounded-lg bg-white p-4 shadow-sm"><div class="text-xs uppercase text-slate-500">Evaluasi</div>
+          <div class="text-2xl font-semibold" x-text="res && res.n_eval.toLocaleString('id-ID')"></div></div>
+        <div class="rounded-lg bg-white p-4 shadow-sm"><div class="text-xs uppercase text-slate-500">T<sub>0</sub> / tingkat suhu</div>
+          <div class="text-2xl font-semibold" x-text="res && res.T0.toFixed(1) + ' / ' + res.levels"></div></div>
+        <div class="rounded-lg bg-white p-4 shadow-sm"><div class="text-xs uppercase text-slate-500">Waktu</div>
+          <div class="text-2xl font-semibold" x-text="res && res.seconds.toFixed(2) + ' s'"></div></div>
+      </div>
+      <p x-show="res" class="text-sm text-slate-600">Berhenti karena: <b x-text="res && res.stop_reason"></b></p>
+
+      <div x-show="res" class="rounded-lg bg-white p-4 shadow-sm">
+        <div x-ref="chartBic" style="height: 320px"></div>
+      </div>
+      <div x-show="res" class="rounded-lg bg-white p-4 shadow-sm">
+        <div x-ref="chartTemp" style="height: 280px"></div>
+      </div>
+
+      <div x-show="res" class="rounded-lg bg-white p-5 shadow-sm">
+        <h2 class="font-semibold">Model terpilih dan kinerjanya di data uji (2020&ndash;sekarang)</h2>
+        <p class="mt-1 text-sm text-slate-600" x-show="res">
+          AUC latih <b x-text="res && res.evaluation.auc_train.toFixed(3)"></b> &middot;
+          AUC uji <b x-text="res && res.evaluation.auc_test.toFixed(3)"></b> &middot;
+          sensitivitas <b x-text="res && pct(res.evaluation.sensitivitas)"></b> &middot;
+          spesifisitas <b x-text="res && pct(res.evaluation.spesifisitas)"></b> &middot;
+          presisi <b x-text="res && pct(res.evaluation.presisi)"></b>
+        </p>
+        <div class="mt-3 flex flex-wrap gap-2">
+          <template x-for="v in (res ? res.evaluation.variables : [])" :key="v">
+            <span class="rounded bg-sky-50 px-2 py-1 font-mono text-xs text-sky-800 ring-1 ring-sky-200" x-text="v"></span>
+          </template>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const SA_DEFAULTS = {{ defaults | tojson }};   // nilai bawaan dari sa.py (dikirim oleh FastAPI)
+
+function saPage() {
+  return {
+    p: { init: SA_DEFAULTS.init, alpha: SA_DEFAULTS.alpha, L: SA_DEFAULTS.L, p0: SA_DEFAULTS.p0,
+         tmin_ratio: SA_DEFAULTS.tmin_ratio, max_eval: SA_DEFAULTS.max_eval,
+         stagnation: SA_DEFAULTS.stagnation, seed: 1 },
+    res: null, loading: false, error: "",
+
+    // Evaluasi yang dibutuhkan agar suhu turun dari T0 ke T_min
+    get schedule() {
+      return Math.ceil(Math.log(this.p.tmin_ratio) / Math.log(this.p.alpha)) * this.p.L;
+    },
+    pct(x) { return (x * 100).toFixed(1) + "%"; },
+
+    // Kirim parameter ke /api/sa, terima hasil JSON, lalu gambar grafik
+    async run() {
+      this.loading = true; this.error = "";
+      try {
+        const r = await fetch("/api/sa", { method: "POST", headers: { "Content-Type": "application/json" },
+                                           body: JSON.stringify(this.p) });
+        if (!r.ok) throw new Error("Parameter tidak valid (" + r.status + "): " + await r.text());
+        this.res = await r.json();
+        this.$nextTick(() => this.draw());
+      } catch (e) { this.error = e.message; }
+      this.loading = false;
+    },
+
+    draw() {
+      const h = this.res.history;
+      const x = h.map(r => r.n_eval);
+
+      // Grafik 1: BIC solusi saat ini (bergejolak saat suhu tinggi) dan BIC terbaik
+      const c1 = echarts.getInstanceByDom(this.$refs.chartBic) || echarts.init(this.$refs.chartBic);
+      c1.setOption({
+        title: { text: "Konvergensi BIC", left: "center", textStyle: { fontSize: 14 } },
+        tooltip: { trigger: "axis" }, legend: { bottom: 0 },
+        grid: { left: 60, right: 20, top: 40, bottom: 60 },
+        xAxis: { type: "value", name: "evaluasi BIC", nameLocation: "middle", nameGap: 28 },
+        yAxis: { type: "value", name: "BIC", scale: true },
+        series: [
+          { name: "BIC solusi saat ini", type: "line", showSymbol: false, lineStyle: { width: 1 },
+            color: "#94a3b8", data: h.map(r => [r.n_eval, r.bic_current]) },
+          { name: "BIC terbaik", type: "line", step: "end", showSymbol: false, lineStyle: { width: 2.5 },
+            color: "#0369a1", data: h.map(r => [r.n_eval, r.bic_best]) },
+        ],
+      }, true);
+
+      // Grafik 2: suhu (skala log) dan proporsi langkah yang diterima
+      const c2 = echarts.getInstanceByDom(this.$refs.chartTemp) || echarts.init(this.$refs.chartTemp);
+      c2.setOption({
+        title: { text: "Suhu dan tingkat penerimaan", left: "center", textStyle: { fontSize: 14 } },
+        tooltip: { trigger: "axis" }, legend: { bottom: 0 },
+        grid: { left: 60, right: 60, top: 40, bottom: 60 },
+        xAxis: { type: "value", name: "evaluasi BIC", nameLocation: "middle", nameGap: 28 },
+        yAxis: [
+          { type: "log", name: "suhu T" },
+          { type: "value", name: "penerimaan", min: 0, max: 1, axisLabel: { formatter: v => v * 100 + "%" } },
+        ],
+        series: [
+          { name: "suhu T", type: "line", showSymbol: false, color: "#dc2626", data: h.map(r => [r.n_eval, r.T]) },
+          { name: "proporsi diterima", type: "line", yAxisIndex: 1, showSymbol: false, color: "#16a34a",
+            lineStyle: { width: 1 }, data: h.map(r => [r.n_eval, r.acceptance]) },
+        ],
+      }, true);
+    },
+  };
+}
+// Grafik ikut menyesuaikan saat ukuran jendela berubah
+window.addEventListener("resize", () => document.querySelectorAll("[_echarts_instance_]")
+  .forEach(el => echarts.getInstanceByDom(el).resize()));
+</script>
+{% endblock %}

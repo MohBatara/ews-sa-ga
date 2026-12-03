@@ -13,7 +13,9 @@ Cara menjalankan (dari folder proyek):
 lalu buka http://127.0.0.1:8000
 """
 
+import math
 import sys
+import threading
 from functools import lru_cache
 from pathlib import Path
 
@@ -23,12 +25,15 @@ from fastapi import FastAPI, Request
 from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
+from pydantic import BaseModel, Field
 
 PROJECT_DIR = Path(__file__).resolve().parent.parent
 APP_DIR = PROJECT_DIR / "app"
 RESULTS_DIR = PROJECT_DIR / "results"
 sys.path.insert(0, str(PROJECT_DIR / "src"))     # agar modul di src/ (model, sa, ga) bisa diimpor
-from model import BICObjective, load_dataset     # noqa: E402
+from model import (BICObjective, auc, choose_cutoff, classify_metrics,  # noqa: E402
+                   fit_logit, load_dataset, predict_proba)
+from sa import DEFAULT_PARAMS as SA_DEFAULTS, run_sa  # noqa: E402
 
 app = FastAPI(title="Dashboard SA & GA - Seleksi Variabel EWS")
 app.mount("/static", StaticFiles(directory=APP_DIR / "static"), name="static")
@@ -65,10 +70,30 @@ def get_best_solution() -> dict | None:
             "n_runs": len(runs), "success_rate": float(runs["success"].mean())}
 
 
+def evaluate_solution(s: np.ndarray) -> dict:
+    """Estimasi ulang logit dengan variabel terpilih, lalu ukur kinerjanya di data uji
+    (cara yang sama dengan sa.py/ga.py: ambang alarm dipilih di data latih)."""
+    d = get_data()
+    idx = np.flatnonzero(s)
+    beta, _ = fit_logit(d["X_train"][:, idx], d["y_train"])
+    p_tr = predict_proba(beta, d["X_train"][:, idx])
+    p_te = predict_proba(beta, d["X_test"][:, idx])
+    c = choose_cutoff(d["y_train"], p_tr)
+    m = classify_metrics(d["y_test"], p_te, c)
+    return {"variables": [d["names"][j] for j in idx],
+            "auc_train": auc(d["y_train"], p_tr), "auc_test": auc(d["y_test"], p_te),
+            "cutoff": c, **{key: float(v) for key, v in m.items()}}
+
+
+# Satu run SA/GA dijalankan bergantian (kunci), agar penghitung evaluasi
+# pada objek BIC bersama tidak tercampur bila tombol ditekan dua kali.
+RUN_LOCK = threading.Lock()
+
+
 # Menu navigasi: (alamat, label). Halaman yang belum dibuat ditandai 'siap=False'.
 MENU = [
     ("/", "Beranda", True),
-    ("/sa", "Simulated Annealing", False),
+    ("/sa", "Simulated Annealing", True),
     ("/ga", "Genetic Algorithm", False),
     ("/perbandingan", "Perbandingan", False),
     ("/parameter", "Analisis Parameter", False),
@@ -97,3 +122,43 @@ def beranda(request: Request):
         bic_empty=d["bic_empty"], bic_full=d["bic_full"],
         best=get_best_solution(),
     )
+
+
+# ----------------------------------------------------------------------
+# Simulated Annealing
+# ----------------------------------------------------------------------
+class SAParams(BaseModel):
+    """Parameter dari formulir. Field(...) membatasi nilai yang boleh dikirim
+    (mirip aturan validasi $request->validate([...]) di Laravel)."""
+    init: str = Field("acak", pattern="^(acak|kosong|penuh)$")
+    alpha: float = Field(0.95, ge=0.5, le=0.999)
+    L: int = Field(50, ge=1, le=500)
+    p0: float = Field(0.8, gt=0.0, lt=1.0)
+    tmin_ratio: float = Field(1e-4, gt=0.0, lt=1.0)
+    max_eval: int = Field(5000, ge=100, le=20_000)
+    stagnation: int = Field(100, ge=5, le=1000)
+    seed: int = Field(1, ge=0, le=1_000_000)
+
+
+@app.get("/sa", response_class=HTMLResponse)
+def halaman_sa(request: Request):
+    d = get_data()                                # pastikan data sudah dimuat sebelum tombol ditekan
+    return render(request, "sa.html", k=d["k"], defaults={**SA_DEFAULTS, "max_eval": 5000})
+
+
+@app.post("/api/sa")
+def api_sa(params: SAParams):
+    """Jalankan SA sekali dengan parameter dari formulir, kembalikan hasil dalam JSON
+    (mirip return response()->json([...]) di Laravel)."""
+    d = get_data()
+    with RUN_LOCK:
+        res = run_sa(d["objective"], d["k"], params.model_dump(exclude={"seed"}), seed=params.seed)
+    levels_needed = math.ceil(math.log(params.tmin_ratio) / math.log(params.alpha))
+    return {
+        "best_bic": res["best_bic"], "n_eval": res["n_eval"], "T0": res["T0"],
+        "levels": res["levels"], "stop_reason": res["stop_reason"], "seconds": res["seconds"],
+        "schedule_length": levels_needed * params.L,   # evaluasi yang dibutuhkan untuk mendingin penuh
+        "bic_full": d["bic_full"], "bic_empty": d["bic_empty"],
+        "history": [{key: float(v) for key, v in row.items()} for row in res["history"]],
+        "evaluation": evaluate_solution(res["best_s"]),
+    }
