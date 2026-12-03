@@ -1,0 +1,190 @@
+{% extends "base.html" %}
+{% block title %}Genetic Algorithm - Dashboard SA & GA{% endblock %}
+
+{% block content %}
+<div x-data="gaPage()">
+  <h1 class="text-2xl font-semibold">Genetic Algorithm</h1>
+  <p class="mt-2 max-w-3xl text-slate-600">
+    Kromosom = vektor biner (1 gen per kandidat variabel). Setiap generasi: elitisme, seleksi orang tua,
+    pindah silang (peluang p<sub>c</sub>), lalu mutasi bit (peluang p<sub>m</sub> per gen). Fitness = BIC (makin kecil makin baik).
+  </p>
+
+  <div class="mt-6 grid grid-cols-1 gap-6 xl:grid-cols-4">
+
+    <!-- ================= Formulir parameter ================= -->
+    <div class="rounded-lg bg-white p-5 shadow-sm xl:col-span-1">
+      <h2 class="font-semibold">Parameter</h2>
+      <div class="mt-4 space-y-4 text-sm">
+        <label class="block">Ukuran populasi N
+          <input type="number" min="4" max="500" x-model.number="p.pop_size" class="mt-1 w-full rounded p-2 ring-1 ring-slate-200">
+        </label>
+        <label class="block">p<sub>c</sub> (peluang pindah silang): <b x-text="p.pc"></b>
+          <input type="range" min="0" max="1" step="0.05" x-model.number="p.pc" class="w-full">
+        </label>
+        <label class="block">p<sub>m</sub> (peluang mutasi per gen):
+          <b x-text="p.pm > 0 ? p.pm : 'otomatis 1/{{ k }} = ' + (1/{{ k }}).toFixed(4)"></b>
+          <input type="range" min="0" max="0.2" step="0.005" x-model.number="p.pm" class="w-full">
+          <span class="text-xs text-slate-500">geser ke 0 untuk otomatis 1/k</span>
+        </label>
+        <label class="block">Seleksi orang tua
+          <select x-model="p.selection" class="mt-1 w-full rounded p-2 ring-1 ring-slate-200">
+            <option value="turnamen">turnamen</option>
+            <option value="peringkat">roda rolet berbasis peringkat</option>
+          </select>
+        </label>
+        <label class="block" x-show="p.selection === 'turnamen'">Ukuran turnamen
+          <input type="number" min="2" max="10" x-model.number="p.tournament_k" class="mt-1 w-full rounded p-2 ring-1 ring-slate-200">
+        </label>
+        <label class="block">Pindah silang
+          <select x-model="p.crossover" class="mt-1 w-full rounded p-2 ring-1 ring-slate-200">
+            <option value="satu">satu titik</option>
+            <option value="dua">dua titik</option>
+            <option value="seragam">seragam</option>
+          </select>
+        </label>
+        <label class="block">Jumlah elit
+          <input type="number" min="0" max="20" x-model.number="p.elite" class="mt-1 w-full rounded p-2 ring-1 ring-slate-200">
+        </label>
+        <label class="block">Populasi awal
+          <select x-model="p.init" class="mt-1 w-full rounded p-2 ring-1 ring-slate-200">
+            <option value="acak">acak</option>
+            <option value="kosong">acak + 1 model kosong</option>
+            <option value="penuh">acak + 1 model penuh</option>
+          </select>
+        </label>
+        <label class="block">Anggaran evaluasi BIC
+          <input type="number" min="100" max="20000" step="500" x-model.number="p.max_eval" class="mt-1 w-full rounded p-2 ring-1 ring-slate-200">
+        </label>
+        <label class="block">Stagnasi (generasi tanpa perbaikan)
+          <input type="number" min="5" max="1000" x-model.number="p.stagnation" class="mt-1 w-full rounded p-2 ring-1 ring-slate-200">
+        </label>
+        <label class="block">Seed
+          <input type="number" min="0" x-model.number="p.seed" class="mt-1 w-full rounded p-2 ring-1 ring-slate-200">
+        </label>
+
+        <div class="rounded bg-slate-50 p-3 text-xs text-slate-700">
+          Satu generasi memakai &asymp; N &minus; elit = <b x-text="p.pop_size - p.elite"></b> evaluasi,
+          jadi anggaran cukup untuk &asymp; <b x-text="Math.floor(p.max_eval / Math.max(1, p.pop_size - p.elite))"></b> generasi.
+        </div>
+
+        <button @click="run()" :disabled="loading"
+                class="w-full rounded bg-emerald-700 py-2 font-medium text-white hover:bg-emerald-800 disabled:opacity-50">
+          <span x-show="!loading">Jalankan GA</span>
+          <span x-show="loading">Menjalankan&hellip;</span>
+        </button>
+        <p x-show="error" x-text="error" class="text-xs text-red-600"></p>
+      </div>
+    </div>
+
+    <!-- ================= Hasil ================= -->
+    <div class="space-y-6 xl:col-span-3">
+      <template x-if="!res">
+        <div class="rounded-lg bg-white p-10 text-center text-slate-500 shadow-sm">
+          Atur parameter lalu tekan <b>Jalankan GA</b>.
+        </div>
+      </template>
+
+      <div x-show="res" class="grid grid-cols-2 gap-4 md:grid-cols-5">
+        <div class="rounded-lg bg-white p-4 shadow-sm"><div class="text-xs uppercase text-slate-500">BIC terbaik</div>
+          <div class="text-2xl font-semibold" x-text="res && res.best_bic.toFixed(2)"></div></div>
+        <div class="rounded-lg bg-white p-4 shadow-sm"><div class="text-xs uppercase text-slate-500">Variabel</div>
+          <div class="text-2xl font-semibold" x-text="res && res.evaluation.variables.length + ' / {{ k }}'"></div></div>
+        <div class="rounded-lg bg-white p-4 shadow-sm"><div class="text-xs uppercase text-slate-500">Evaluasi</div>
+          <div class="text-2xl font-semibold" x-text="res && res.n_eval.toLocaleString('id-ID')"></div></div>
+        <div class="rounded-lg bg-white p-4 shadow-sm"><div class="text-xs uppercase text-slate-500">Generasi / p<sub>m</sub></div>
+          <div class="text-2xl font-semibold" x-text="res && res.generations + ' / ' + res.pm.toFixed(3)"></div></div>
+        <div class="rounded-lg bg-white p-4 shadow-sm"><div class="text-xs uppercase text-slate-500">Waktu</div>
+          <div class="text-2xl font-semibold" x-text="res && res.seconds.toFixed(2) + ' s'"></div>
+          <div class="text-xs text-slate-500" x-text="res && res.new_models.toLocaleString('id-ID') + ' model baru diestimasi'"></div></div>
+      </div>
+      <p x-show="res" class="text-sm text-slate-600">Berhenti karena: <b x-text="res && res.stop_reason"></b></p>
+
+      <div x-show="res" class="rounded-lg bg-white p-4 shadow-sm">
+        <div x-ref="chartBic" style="height: 320px"></div>
+      </div>
+      <div x-show="res" class="rounded-lg bg-white p-4 shadow-sm">
+        <div x-ref="chartDiv" style="height: 260px"></div>
+      </div>
+
+      <div x-show="res" class="rounded-lg bg-white p-5 shadow-sm">
+        <h2 class="font-semibold">Model terpilih dan kinerjanya di data uji (2020&ndash;sekarang)</h2>
+        <p class="mt-1 text-sm text-slate-600" x-show="res">
+          AUC latih <b x-text="res && res.evaluation.auc_train.toFixed(3)"></b> &middot;
+          AUC uji <b x-text="res && res.evaluation.auc_test.toFixed(3)"></b> &middot;
+          sensitivitas <b x-text="res && pct(res.evaluation.sensitivitas)"></b> &middot;
+          spesifisitas <b x-text="res && pct(res.evaluation.spesifisitas)"></b> &middot;
+          presisi <b x-text="res && pct(res.evaluation.presisi)"></b>
+        </p>
+        <div class="mt-3 flex flex-wrap gap-2">
+          <template x-for="v in (res ? res.evaluation.variables : [])" :key="v">
+            <span class="rounded bg-emerald-50 px-2 py-1 font-mono text-xs text-emerald-800 ring-1 ring-emerald-200" x-text="v"></span>
+          </template>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const GA_DEFAULTS = {{ defaults | tojson }};   // nilai bawaan dari ga.py
+
+function gaPage() {
+  return {
+    p: { init: GA_DEFAULTS.init, pop_size: GA_DEFAULTS.pop_size, pc: GA_DEFAULTS.pc, pm: GA_DEFAULTS.pm,
+         selection: GA_DEFAULTS.selection, tournament_k: GA_DEFAULTS.tournament_k,
+         crossover: GA_DEFAULTS.crossover, elite: GA_DEFAULTS.elite, stagnation: GA_DEFAULTS.stagnation,
+         max_eval: GA_DEFAULTS.max_eval, seed: 1 },
+    res: null, loading: false, error: "",
+    pct(x) { return (x * 100).toFixed(1) + "%"; },
+
+    async run() {
+      this.loading = true; this.error = "";
+      try {
+        const r = await fetch("/api/ga", { method: "POST", headers: { "Content-Type": "application/json" },
+                                           body: JSON.stringify(this.p) });
+        if (!r.ok) throw new Error("Parameter tidak valid (" + r.status + "): " + await r.text());
+        this.res = await r.json();
+        this.$nextTick(() => this.draw());
+      } catch (e) { this.error = e.message; }
+      this.loading = false;
+    },
+
+    draw() {
+      const h = this.res.history;
+
+      // Grafik 1: BIC terbaik dan BIC rata-rata populasi per generasi
+      const c1 = echarts.getInstanceByDom(this.$refs.chartBic) || echarts.init(this.$refs.chartBic);
+      c1.setOption({
+        title: { text: "Konvergensi BIC", left: "center", textStyle: { fontSize: 14 } },
+        tooltip: { trigger: "axis" }, legend: { bottom: 0 },
+        grid: { left: 60, right: 20, top: 40, bottom: 60 },
+        xAxis: { type: "value", name: "evaluasi BIC", nameLocation: "middle", nameGap: 28 },
+        yAxis: { type: "value", name: "BIC", scale: true },
+        series: [
+          { name: "BIC rata-rata populasi", type: "line", showSymbol: false, lineStyle: { width: 1 },
+            color: "#94a3b8", data: h.map(r => [r.n_eval, r.bic_mean]) },
+          { name: "BIC terbaik", type: "line", step: "end", showSymbol: false, lineStyle: { width: 2.5 },
+            color: "#047857", data: h.map(r => [r.n_eval, r.bic_best]) },
+        ],
+      }, true);
+
+      // Grafik 2: keragaman populasi (0 = semua kromosom sama -> konvergen / prematur)
+      const c2 = echarts.getInstanceByDom(this.$refs.chartDiv) || echarts.init(this.$refs.chartDiv);
+      c2.setOption({
+        title: { text: "Keragaman populasi (rata-rata simpangan baku per gen)", left: "center", textStyle: { fontSize: 14 } },
+        tooltip: { trigger: "axis" },
+        grid: { left: 60, right: 20, top: 40, bottom: 40 },
+        xAxis: { type: "value", name: "generasi", nameLocation: "middle", nameGap: 26 },
+        yAxis: { type: "value", min: 0, max: 0.5 },
+        series: [{ name: "keragaman", type: "line", showSymbol: false, areaStyle: { opacity: 0.15 },
+                   color: "#7c3aed", data: h.map(r => [r.generation, r.diversity]) }],
+      }, true);
+    },
+  };
+}
+window.addEventListener("resize", () => document.querySelectorAll("[_echarts_instance_]")
+  .forEach(el => echarts.getInstanceByDom(el).resize()));
+</script>
+{% endblock %}

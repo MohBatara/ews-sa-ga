@@ -33,6 +33,7 @@ RESULTS_DIR = PROJECT_DIR / "results"
 sys.path.insert(0, str(PROJECT_DIR / "src"))     # agar modul di src/ (model, sa, ga) bisa diimpor
 from model import (BICObjective, auc, choose_cutoff, classify_metrics,  # noqa: E402
                    fit_logit, load_dataset, predict_proba)
+from ga import DEFAULT_PARAMS as GA_DEFAULTS, run_ga  # noqa: E402
 from sa import DEFAULT_PARAMS as SA_DEFAULTS, run_sa  # noqa: E402
 
 app = FastAPI(title="Dashboard SA & GA - Seleksi Variabel EWS")
@@ -94,7 +95,7 @@ RUN_LOCK = threading.Lock()
 MENU = [
     ("/", "Beranda", True),
     ("/sa", "Simulated Annealing", True),
-    ("/ga", "Genetic Algorithm", False),
+    ("/ga", "Genetic Algorithm", True),
     ("/perbandingan", "Perbandingan", False),
     ("/parameter", "Analisis Parameter", False),
     ("/ews", "Hasil EWS", False),
@@ -152,13 +153,60 @@ def api_sa(params: SAParams):
     (mirip return response()->json([...]) di Laravel)."""
     d = get_data()
     with RUN_LOCK:
+        cached_before = len(d["objective"].cache)
         res = run_sa(d["objective"], d["k"], params.model_dump(exclude={"seed"}), seed=params.seed)
+        new_models = len(d["objective"].cache) - cached_before
     levels_needed = math.ceil(math.log(params.tmin_ratio) / math.log(params.alpha))
     return {
         "best_bic": res["best_bic"], "n_eval": res["n_eval"], "T0": res["T0"],
         "levels": res["levels"], "stop_reason": res["stop_reason"], "seconds": res["seconds"],
+        "new_models": new_models,      # model yang benar-benar diestimasi (sisanya diambil dari cache)
         "schedule_length": levels_needed * params.L,   # evaluasi yang dibutuhkan untuk mendingin penuh
         "bic_full": d["bic_full"], "bic_empty": d["bic_empty"],
+        "history": [{key: float(v) for key, v in row.items()} for row in res["history"]],
+        "evaluation": evaluate_solution(res["best_s"]),
+    }
+
+
+# ----------------------------------------------------------------------
+# Genetic Algorithm
+# ----------------------------------------------------------------------
+class GAParams(BaseModel):
+    init: str = Field("acak", pattern="^(acak|kosong|penuh)$")
+    pop_size: int = Field(50, ge=4, le=500)
+    pc: float = Field(0.9, ge=0.0, le=1.0)
+    pm: float = Field(0.0, ge=0.0, le=0.5)        # 0 = otomatis 1/k
+    selection: str = Field("turnamen", pattern="^(turnamen|peringkat)$")
+    tournament_k: int = Field(3, ge=2, le=10)
+    crossover: str = Field("satu", pattern="^(satu|dua|seragam)$")
+    elite: int = Field(2, ge=0, le=20)
+    stagnation: int = Field(50, ge=5, le=1000)
+    max_eval: int = Field(5000, ge=100, le=20_000)
+    seed: int = Field(1, ge=0, le=1_000_000)
+
+
+@app.get("/ga", response_class=HTMLResponse)
+def halaman_ga(request: Request):
+    d = get_data()
+    return render(request, "ga.html", k=d["k"], defaults={**GA_DEFAULTS, "pm": 0.0, "max_eval": 5000})
+
+
+@app.post("/api/ga")
+def api_ga(params: GAParams):
+    """Jalankan GA sekali. Generasi maksimum dibuat sangat besar agar GA berhenti
+    karena anggaran evaluasi atau stagnasi (sama seperti pada tahap perbandingan)."""
+    d = get_data()
+    p = params.model_dump(exclude={"seed"})
+    p["pm"] = p["pm"] or None                     # None -> ga.py memakai 1/k
+    p["max_gen"] = 10_000
+    with RUN_LOCK:
+        cached_before = len(d["objective"].cache)
+        res = run_ga(d["objective"], d["k"], p, seed=params.seed)
+        new_models = len(d["objective"].cache) - cached_before
+    return {
+        "best_bic": res["best_bic"], "n_eval": res["n_eval"], "generations": res["generations"],
+        "pm": res["params"]["pm"], "stop_reason": res["stop_reason"], "seconds": res["seconds"],
+        "new_models": new_models,
         "history": [{key: float(v) for key, v in row.items()} for row in res["history"]],
         "evaluation": evaluate_solution(res["best_s"]),
     }
