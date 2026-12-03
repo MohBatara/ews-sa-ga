@@ -1,6 +1,39 @@
 {% extends "base_public.html" %}
 {% block title %}Beranda{% endblock %}
 
+{% macro timeline(items) %}
+{# Timeline zig-zag. Garis biru terisi mengikuti scroll; tahap yang sudah dilewati menyala,
+   tahap yang sedang dibaca diberi titik biru. Logikanya ada di fungsi updateTimelines() di bawah. #}
+<div class="tl relative mt-12">
+  <div class="absolute bottom-0 left-7 top-0 w-0.5 bg-sky-100 md:left-1/2 md:-translate-x-1/2"></div>
+  <div class="tl-fill absolute left-7 top-0 w-0.5 bg-sky-600 md:left-1/2 md:-translate-x-1/2" style="height: 0"></div>
+  <div class="space-y-10 md:space-y-4">
+  {% for it in items %}
+    <div class="tl-item relative pl-20 md:pl-0">
+      <div class="absolute left-0 top-6 z-10 flex flex-col items-center md:left-1/2 md:-translate-x-1/2">
+        <span class="tl-icon flex h-14 w-14 items-center justify-center rounded-full border-2 border-sky-200 bg-white text-sky-400 shadow-sm">
+          <svg class="h-6 w-6" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round"><path d="{{ it.ikon }}"/></svg>
+        </span>
+        <span class="tl-stem h-8 w-0.5 bg-sky-600"></span>
+        <span class="tl-dot h-3.5 w-3.5 rounded-full bg-sky-600 ring-4 ring-sky-100"></span>
+      </div>
+      <div class="tl-card rounded-3xl bg-sky-50/70 p-7 ring-1 ring-sky-100 md:w-[calc(50%-3.5rem)] {{ 'md:ml-auto' if loop.index is odd }}">
+        <div class="text-xs font-bold uppercase tracking-[0.18em] text-sky-700">{{ it.label }}</div>
+        <h3 class="mt-2 text-xl font-bold text-slate-900">{{ it.judul }}</h3>
+        <ul class="mt-4 space-y-2.5">
+          {% for poin in it.poin %}
+            <li class="flex gap-3 text-[15px] leading-relaxed text-slate-600">
+              <span class="mt-2.5 h-1.5 w-1.5 shrink-0 rounded-full bg-sky-400"></span><span>{{ poin|safe }}</span>
+            </li>
+          {% endfor %}
+        </ul>
+      </div>
+    </div>
+  {% endfor %}
+  </div>
+</div>
+{% endmacro %}
+
 {% block page %}
 {% set L = ews.latest %}
 {% set mt = ews.metrics.terpilih %}
@@ -63,7 +96,7 @@
 <!-- ================= Kondisi hari ini ================= -->
 <section class="py-14">
   <div class="eyebrow">Kondisi hari ini</div>
-  <h2 class="mt-2 text-3xl font-bold tracking-tight text-slate-900">Apa yang sedang terjadi di pasar?</h2>
+  <h2 class="mt-2 text-3xl font-bold tracking-tight text-slate-900 lg:text-4xl">Apa yang Sedang Terjadi <span class="text-sky-700">di Pasar</span>?</h2>
 
   <div class="mt-8 grid grid-cols-2 gap-4 lg:grid-cols-4">
     <div class="card p-5">
@@ -139,7 +172,7 @@
 <!-- ================= Memahami tekanan pasar ================= -->
 <section class="border-t border-slate-100 py-14">
   <div class="eyebrow">Memahami</div>
-  <h2 class="mt-2 text-3xl font-bold tracking-tight text-slate-900">Apa itu tekanan pasar?</h2>
+  <h2 class="mt-2 text-3xl font-bold tracking-tight text-slate-900 lg:text-4xl">Apa Itu <span class="text-sky-700">Tekanan Pasar</span>?</h2>
   <p class="mt-3 max-w-3xl text-slate-600">
     Tekanan pasar adalah masa ketika pasar keuangan Indonesia sedang &ldquo;cuaca buruk&rdquo;: <b>rupiah melemah tajam</b>,
     <b>harga saham turun cepat</b>, dan <b>pergerakannya naik-turun tidak menentu</b>, sering kali bersamaan.
@@ -167,39 +200,44 @@
   </p>
 </section>
 
-<!-- ================= Cara kerja ================= -->
+<!-- ================= Cara kerja (timeline) ================= -->
 <section id="cara-kerja" class="scroll-mt-20 border-t border-slate-100 py-14">
   <div class="eyebrow">Cara kerja</div>
-  <h2 class="mt-2 text-3xl font-bold tracking-tight text-slate-900">Bagaimana EWS ini bekerja?</h2>
-  <div class="mt-8 grid grid-cols-1 gap-6 md:grid-cols-3">
-    {% for no, ic, judul, isi in [
-      ("1", "M4 19V5M4 19h16M8 15l3-4 3 2 5-6", "Mengumpulkan data pasar",
-       "Setiap hari kerja, data kurs rupiah, IHSG, indeks ketakutan pasar global (VIX), harga minyak, suku bunga dan dolar AS dikumpulkan."),
-      ("2", "M12 3l8 4.5v9L12 21l-8-4.5v-9z", "Menghitung peluang",
-       "Model statistik (regresi logistik) mengolah " ~ (mt.n_vars|int) ~ " indikator terpilih menjadi peluang terjadinya tekanan dalam " ~ ews.horizon ~ " hari bursa ke depan."),
-      ("3", "M12 4v10m0 4v.01M5 20h14L12 4z", "Memberi status",
-       "Bila peluang melewati ambang alarm, status berubah menjadi WASPADA. Ambang dipilih agar peringatan yang terlewat dan peringatan palsu seimbang."),
-    ] %}
-      <div class="relative rounded-2xl border border-slate-200 p-6">
-        <div class="flex items-center gap-3">
-          <span class="flex h-10 w-10 items-center justify-center rounded-full bg-sky-600 text-sm font-bold text-white">{{ no }}</span>
-          <svg class="h-6 w-6 text-sky-700" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round"><path d="{{ ic }}"/></svg>
-        </div>
-        <h3 class="mt-4 text-lg font-semibold text-slate-900">{{ judul }}</h3>
-        <p class="mt-2 text-sm leading-relaxed text-slate-600">{{ isi }}</p>
-      </div>
-    {% endfor %}
-  </div>
-  <p class="mt-6 text-sm text-slate-600">
-    Indikator dipilih dari 32 kandidat dengan algoritma <b>Simulated Annealing</b> dan <b>Genetic Algorithm</b>.
-    Detail model dapat dilihat di <a href="{{ '/model' if user else '/masuk' }}" class="font-medium text-sky-700 hover:underline">Laboratorium Model</a>.
-  </p>
+  <h2 class="mt-2 text-3xl font-bold tracking-tight text-slate-900 lg:text-4xl">Bagaimana EWS Ini <span class="text-sky-700">Bekerja</span></h2>
+  <p class="mt-3 max-w-3xl text-slate-600">Lima tahap dari data pasar mentah sampai status peringatan yang Anda lihat di halaman ini.</p>
+  {{ timeline([
+    {"ikon": "M4 6c0-1.7 3.6-3 8-3s8 1.3 8 3-3.6 3-8 3-8-1.3-8-3zM4 6v6c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6",
+     "label": "Tahap 1 · Setiap hari kerja", "judul": "Mengumpulkan data pasar", "aktif": true,
+     "poin": ["Kurs USD/IDR dari Bank Indonesia dan IHSG dari bursa",
+              "Indeks ketakutan pasar global (VIX), yield obligasi AS 10 tahun, indeks dolar AS, dan minyak Brent dari FRED",
+              "Data global memakai nilai hari sebelumnya, karena pasar AS tutup setelah pasar Indonesia"]},
+    {"ikon": "M4 19V5M4 19h16M8 15l3-4 3 2 5-6",
+     "label": "Tahap 2 · Pengolahan", "judul": "Membentuk indikator",
+     "poin": ["Perubahan 5 dan 20 hari, tingkat gejolak (volatilitas), dan jarak IHSG dari puncak 1 tahun",
+              "Setiap indikator dipakai dalam nilai hari ini dan 5 hari bursa sebelumnya",
+              "Hasilnya <b>32 kandidat indikator</b>"]},
+    {"ikon": "M12 3l8 4.5v9L12 21l-8-4.5v-9z M12 12l8-4.5 M12 12v9 M12 12L4 7.5",
+     "label": "Tahap 3 · Dilakukan sekali", "judul": "Memilih indikator terbaik",
+     "poin": ["Dari 32 kandidat ada lebih dari 4 miliar kemungkinan kombinasi",
+              "Algoritma <b>Simulated Annealing</b> dan <b>Genetic Algorithm</b> mencari kombinasi terbaik menurut kriteria BIC",
+              "Terpilih <b>" ~ (mt.n_vars|int) ~ " indikator</b>, dipelajari dari data 2006&ndash;2019"]},
+    {"ikon": "M4 4h16v16H4zM8 8h8M8 12h8M8 16h5",
+     "label": "Tahap 4 · Setiap hari", "judul": "Menghitung peluang tekanan",
+     "poin": ["Model regresi logistik mengubah nilai indikator hari ini menjadi peluang 0&ndash;100%",
+              "Yang diperkirakan: terjadinya hari tekanan dalam " ~ ews.horizon ~ " hari bursa ke depan",
+              "Ditampilkan juga indikator yang paling mendorong peluang hari ini"]},
+    {"ikon": "M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.9 1.9 0 0 0 3.4 0",
+     "label": "Tahap 5 · Setiap hari", "judul": "Memberi status peringatan",
+     "poin": ["Peluang di atas ambang alarm (" ~ ("%.1f"|format(ews.cutoff * 100)) ~ "%) &rarr; status <b>WASPADA</b>, di bawahnya &rarr; <b>NORMAL</b>",
+              "Ambang dipilih agar tekanan yang terlewat dan alarm palsu seimbang",
+              "Riwayat sinyal dan ketepatannya dapat dilihat di halaman <a class='font-medium text-sky-700 underline' href='/sinyal'>Sinyal &amp; Riwayat</a>"]},
+  ]) }}
 </section>
 
 <!-- ================= Mengapa penting ================= -->
 <section class="border-t border-slate-100 py-14">
   <div class="eyebrow">Manfaat</div>
-  <h2 class="mt-2 text-3xl font-bold tracking-tight text-slate-900">Mengapa peringatan dini penting?</h2>
+  <h2 class="mt-2 text-3xl font-bold tracking-tight text-slate-900 lg:text-4xl">Mengapa Peringatan Dini <span class="text-sky-700">Penting</span>?</h2>
   <div class="mt-8 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
     {% for ic, judul, isi in [
       ("M12 8v8M8 12h8M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z", "Investor", "Punya waktu meninjau risiko portofolio sebelum gejolak membesar."),
@@ -221,7 +259,7 @@
 <!-- ================= Saat WASPADA ================= -->
 <section class="border-t border-slate-100 py-14">
   <div class="eyebrow">Saat status waspada</div>
-  <h2 class="mt-2 text-3xl font-bold tracking-tight text-slate-900">Apa yang sebaiknya dilakukan?</h2>
+  <h2 class="mt-2 text-3xl font-bold tracking-tight text-slate-900 lg:text-4xl">Apa yang Sebaiknya <span class="text-sky-700">Dilakukan</span>?</h2>
   <div class="mt-8 grid grid-cols-1 gap-6 md:grid-cols-3">
     {% for no, judul, isi in [
       ("1", "Pantau perkembangan", "Ikuti pergerakan kurs, IHSG, dan berita ekonomi lebih sering dari biasanya. Lihat indikator mana yang mendorong sinyal."),
@@ -258,7 +296,7 @@
 <!-- ================= FAQ ================= -->
 <section id="faq" class="scroll-mt-20 py-14">
   <div class="eyebrow">FAQ</div>
-  <h2 class="mt-2 text-3xl font-bold tracking-tight text-slate-900">Pertanyaan umum</h2>
+  <h2 class="mt-2 text-3xl font-bold tracking-tight text-slate-900 lg:text-4xl">Pertanyaan <span class="text-sky-700">Umum</span></h2>
   <div class="mt-8 divide-y divide-slate-200 rounded-2xl border border-slate-200" x-data="{ open: null }">
     {% for q, a in [
       ("Apakah status WASPADA berarti pasar pasti jatuh?",
@@ -293,6 +331,40 @@
 {% endblock %}
 
 {% block scripts %}
+<style>
+  /* Keadaan awal: abu-biru pudar. .is-active = sudah dilewati, .is-current = sedang dibaca */
+  .tl-icon, .tl-card { transition: all .35s ease; }
+  .tl-stem, .tl-dot { opacity: 0; transform: scaleY(.4); transform-origin: top; transition: all .35s ease; }
+  .tl-item.is-active .tl-icon { border-color: #0284c7; color: #0369a1; }
+  .tl-item.is-current .tl-icon { background: #e0f2fe; box-shadow: 0 0 0 6px rgba(2,132,199,.12); }
+  .tl-item.is-current .tl-stem, .tl-item.is-current .tl-dot { opacity: 1; transform: none; }
+  .tl-item.is-current .tl-card { background: #fff; box-shadow: 0 10px 30px -12px rgba(2,132,199,.35); --tw-ring-color: #7dd3fc; }
+  .tl-fill { transition: height .15s linear; }
+</style>
+<script>
+// Garis biru mengisi timeline sampai posisi tengah layar; tahap yang ikonnya sudah melewati
+// tengah layar menyala, dan tahap terakhir yang menyala = tahap yang sedang dibaca.
+function updateTimelines() {
+  const mid = window.innerHeight * 0.55;
+  document.querySelectorAll(".tl").forEach(tl => {
+    const r = tl.getBoundingClientRect();
+    const progress = Math.min(1, Math.max(0, (mid - r.top) / r.height));
+    tl.querySelector(".tl-fill").style.height = (progress * 100) + "%";
+    let current = null;
+    tl.querySelectorAll(".tl-item").forEach(item => {
+      const ic = item.querySelector(".tl-icon").getBoundingClientRect();
+      const on = ic.top + ic.height / 2 < mid;
+      item.classList.toggle("is-active", on);
+      item.classList.remove("is-current");
+      if (on) current = item;
+    });
+    if (current) current.classList.add("is-current");
+  });
+}
+window.addEventListener("scroll", updateTimelines, { passive: true });
+window.addEventListener("resize", updateTimelines);
+document.addEventListener("DOMContentLoaded", updateTimelines);
+</script>
 <script>
 const E = {{ ews | tojson }};
 const M = {{ market | tojson }};

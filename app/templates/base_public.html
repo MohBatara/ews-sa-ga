@@ -99,6 +99,13 @@
   <div class="border-t border-white/10 py-4 text-center text-xs">Data per {{ status.date }}</div>
 </footer>
 
+<!-- Tombol kembali ke atas -->
+<button x-data="{ show: false }" @scroll.window="show = window.scrollY > 600" x-show="show" x-cloak x-transition
+        @click="window.scrollTo({ top: 0, behavior: 'smooth' })" aria-label="Kembali ke atas"
+        class="fixed bottom-6 right-6 z-40 flex h-12 w-12 items-center justify-center rounded-full border-2 border-sky-600 bg-white text-sky-700 shadow-lg hover:bg-sky-50">
+  <svg class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24" stroke-linecap="round"><path d="M6 15l6-6 6 6"/></svg>
+</button>
+
 <script>
   const fmt = (v, d = 1) => Number(v).toLocaleString("id-ID", { minimumFractionDigits: d, maximumFractionDigits: d });
   const pct = (v, d = 1) => fmt(v * 100, d) + "%";
