@@ -41,7 +41,7 @@
 
   <!-- Uji statistik -->
   <div class="rounded-lg bg-white p-5 shadow-sm xl:col-span-2">
-    <h2 class="font-semibold">Uji Mann&ndash;Whitney (dua sisi, &alpha; = 0,05)</h2>
+    <h2 class="font-semibold">Uji Mann-Whitney (dua sisi, &alpha; = 0,05)</h2>
     {% if data.tests %}
       {% for col, label in [("bic", "Kualitas solusi (BIC akhir)"), ("eval_to_best", "Efisiensi (evaluasi s.d. terbaik)")] %}
         {% set pv = data.tests[col] %}
@@ -61,7 +61,7 @@
 
 <div class="mt-6 rounded-lg bg-white p-4 shadow-sm">
   <div id="chartCurve" style="height: 360px"></div>
-  <p class="px-2 text-xs text-slate-500">Garis = rata-rata BIC terbaik antarreplikasi; pita = persentil 10&ndash;90.</p>
+  <p class="px-2 text-xs text-slate-500">Garis = rata-rata BIC terbaik antarreplikasi; pita = persentil 10 sampai 90.</p>
 </div>
 
 <div class="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-2">

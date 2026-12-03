@@ -14,7 +14,7 @@
 <h1 class="text-2xl font-semibold tracking-tight text-slate-900">Pembaruan Data</h1>
 <p class="mt-1 max-w-3xl text-slate-500">
   Data pasar diperbarui setiap hari, lalu peluang tekanan dihitung ulang. Model (indikator terpilih dan koefisiennya)
-  tetap sama karena diestimasi dari data 2006&ndash;2019.
+  tetap sama karena diestimasi dari data 2006 sampai 2019.
 </p>
 
 <!-- ================= Status ================= -->
@@ -23,7 +23,7 @@
     <div class="label">Data EWS terakhir</div>
     <div class="mt-1 text-3xl font-semibold text-slate-900">{{ st.dataset }}</div>
     <div class="text-xs {{ 'text-amber-600' if data_age > 4 else 'text-slate-500' }}">
-      {{ data_age }} hari yang lalu &middot; mengikuti hari bursa IHSG terakhir
+      {{ data_age }} hari yang lalu, mengikuti hari bursa IHSG terakhir
     </div>
   </div>
   <div class="card p-5">
@@ -55,7 +55,7 @@
         <li x-text="r.seri + ': ' + (r.ok ? (r.baru + ' tanggal baru, data terakhir ' + r.terakhir) : ('gagal - ' + r.pesan))"></li>
       </template>
     </ul>
-    <a href="/" class="mt-2 inline-block font-medium underline">Lihat status EWS terbaru &rarr;</a>
+    <a href="/" class="mt-2 inline-block font-medium underline">Lihat status EWS terbaru</a>
   </div>
 </template>
 <p x-show="error" x-text="error" class="mt-4 rounded-xl bg-red-50 p-4 text-sm text-red-700 ring-1 ring-red-200"></p>
@@ -89,7 +89,7 @@
     <h2 class="font-semibold text-slate-900">Unggah CSV Investing.com</h2>
     <p class="mt-1 text-xs text-slate-500">
       Belum ada API IHSG gratis yang resmi, sehingga IHSG diperbarui dengan berkas CSV. Di Investing.com buka
-      <i>Jakarta Stock Exchange Composite Index &rarr; Historical Data</i>, pilih rentang beberapa minggu terakhir, lalu <i>Download</i>.
+      <i>Jakarta Stock Exchange Composite Index</i>, masuk ke tab <i>Historical Data</i>, pilih rentang beberapa minggu terakhir, lalu <i>Download</i>.
       Tanggal yang sudah ada tidak digandakan.
     </p>
     <form @submit.prevent="upload($event)" class="mt-4 space-y-3 text-sm">
@@ -126,7 +126,7 @@
                 {{ r.seri }} {{ ("+" ~ r.baru) if r.ok else "gagal" }}</span>
             {% endfor %}
           </td>
-          <td class="px-5 py-3 text-right tabular-nums">{{ e.dataset_sebelum }} &rarr; <b>{{ e.dataset_sesudah }}</b></td>
+          <td class="px-5 py-3 text-right tabular-nums">{{ e.dataset_sebelum }} menjadi <b>{{ e.dataset_sesudah }}</b></td>
         </tr>
       {% endfor %}
     </tbody>
@@ -146,7 +146,7 @@ function dataPage() {
     summary(r) {
       if (!r.dibangun_ulang) return "Dataset gagal dibangun ulang: " + r.galat;
       return r.dataset_sesudah !== r.dataset_sebelum
-        ? "Data EWS diperbarui: " + r.dataset_sebelum + " → " + r.dataset_sesudah
+        ? "Data EWS diperbarui: " + r.dataset_sebelum + " menjadi " + r.dataset_sesudah
         : "Selesai. Belum ada hari bursa baru (data EWS mengikuti tanggal IHSG terakhir: " + r.dataset_sesudah + ").";
     },
     async send(url, options) {

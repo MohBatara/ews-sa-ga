@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{% block title %}EWS Pasar Keuangan{% endblock %} &middot; EWS Indonesia</title>
+  <title>{% block title %}EWS Pasar Keuangan{% endblock %} | Laboratorium Model EWS</title>
   <!-- Pustaka disimpan lokal di app/static agar aplikasi tetap jalan tanpa internet -->
   <script src="/static/tailwind.js"></script>
   <script defer src="/static/alpine.min.js"></script>
@@ -78,7 +78,7 @@
       <div class="flex items-center gap-3 text-sm">
         {% if data_age > 4 %}
           <a href="/data" class="rounded-full bg-amber-50 px-3 py-1 font-medium text-amber-700 ring-1 ring-amber-200 hover:bg-amber-100">
-            Data tertinggal {{ data_age }} hari &middot; perbarui</a>
+            Data tertinggal {{ data_age }} hari, perbarui sekarang</a>
         {% endif %}
         <span class="text-slate-500">Data per <b class="text-slate-700">{{ status.date }}</b></span>
         <a href="/" class="flex items-center gap-2 rounded-full px-3 py-1 font-medium
@@ -87,7 +87,7 @@
             {% if status.alarm %}<span class="absolute inline-flex h-full w-full animate-ping rounded-full bg-red-400 opacity-75"></span>{% endif %}
             <span class="relative inline-flex h-2 w-2 rounded-full {{ 'bg-red-500' if status.alarm else 'bg-emerald-500' }}"></span>
           </span>
-          {{ "Waspada" if status.alarm else "Normal" }} &middot; {{ "%.0f"|format(status.p * 100) }}%
+          {{ "Waspada" if status.alarm else "Normal" }} {{ "%.0f"|format(status.p * 100) }}%
         </a>
       </div>
     </header>

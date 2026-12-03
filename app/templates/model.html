@@ -21,10 +21,10 @@
     <div class="text-xs text-slate-500">kemungkinan model</div></div>
   <div class="card p-5"><div class="label">Data latih / uji</div>
     <div class="mt-1 text-3xl font-semibold text-slate-900">{{ n_train }} / {{ n_test }}</div>
-    <div class="text-xs text-slate-500">hari bursa (2006&ndash;2019 / 2020&ndash;); target=1 {{ "%.1f"|format(rate_train * 100) }}%</div></div>
+    <div class="text-xs text-slate-500">hari bursa, latih 2006 sampai 2019 dan uji 2020 sampai sekarang; target=1 {{ "%.1f"|format(rate_train * 100) }}%</div></div>
   <div class="card p-5"><div class="label">BIC</div>
     <div class="mt-1 text-3xl font-semibold text-slate-900">{{ "%.2f"|format(best.bic) if best else "-" }}</div>
-    <div class="text-xs text-slate-500">terpilih &middot; penuh {{ "%.2f"|format(bic_full) }} &middot; kosong {{ "%.2f"|format(bic_empty) }}</div></div>
+    <div class="text-xs text-slate-500">model terpilih; model penuh {{ "%.2f"|format(bic_full) }}, model kosong {{ "%.2f"|format(bic_empty) }}</div></div>
 </div>
 
 <!-- ALUR-SELEKSI: bagaimana indikator EWS dipilih -->
@@ -36,7 +36,7 @@
   <ol class="mt-5 grid grid-cols-1 gap-3 md:grid-cols-5">
     {% for no, judul, isi, berkas in [
       ("1", "Kandidat", "16 indikator pasar &times; nilai hari ini dan 5 hari bursa lalu = <b>32 kandidat</b>, sehingga ada 2<sup>32</sup> &asymp; 4,3 miliar kombinasi.", "prepare_data.py"),
-      ("2", "Penilaian", "Setiap kombinasi dinilai: estimasi logit di data 2006&ndash;2019, lalu hitung <b>BIC</b>. Pas dengan data tetapi tidak berlebihan variabel = BIC kecil.", "model.py"),
+      ("2", "Penilaian", "Setiap kombinasi dinilai: estimasi logit di data 2006 sampai 2019, lalu hitung <b>BIC</b>. Pas dengan data tetapi tidak berlebihan variabel = BIC kecil.", "model.py"),
       ("3", "Pencarian", "<b>Simulated Annealing</b> dan <b>Genetic Algorithm</b> mencari kombinasi dengan BIC terkecil tanpa mencoba semuanya.", "sa.py, ga.py"),
       ("4", "Replikasi", "Masing-masing dijalankan <b>30 kali</b> dengan anggaran evaluasi yang sama. Kombinasi dengan BIC terkecil dari semua run dipilih.", "compare.py"),
       ("5", "Dipakai EWS", "Logit diestimasi ulang dengan indikator terpilih, lalu menghasilkan <b>peluang tekanan harian</b> dan status alarm.", "ews_service.py"),
@@ -56,7 +56,7 @@
   <div class="mt-6">
     <div class="text-sm font-medium text-slate-700">
       Hasil seleksi: {{ ews.coefs|length }} dari {{ k }} kandidat
-      {% if best %}<span class="font-normal text-slate-500">&middot; BIC {{ "%.2f"|format(best.bic) }} &middot; dicapai {{ "%.0f"|format(best.success_rate * 100) }}% dari {{ best.n_runs }} run SA &amp; GA</span>{% endif %}
+      {% if best %}<span class="font-normal text-slate-500">dengan BIC {{ "%.2f"|format(best.bic) }}, dicapai {{ "%.0f"|format(best.success_rate * 100) }}% dari {{ best.n_runs }} run SA &amp; GA</span>{% endif %}
     </div>
     <div class="mt-3 flex flex-wrap gap-2">
       {% for c in ews.coefs|sort(attribute="variabel") %}
@@ -69,7 +69,7 @@
 <div class="mt-6 grid grid-cols-1 gap-6 xl:grid-cols-5">
   <!-- Kinerja -->
   <div class="card p-5 xl:col-span-2">
-    <h2 class="font-semibold text-slate-900">Kinerja di data uji (2020&ndash;sekarang)</h2>
+    <h2 class="font-semibold text-slate-900">Kinerja di data uji (2020 sampai sekarang)</h2>
     <table class="mt-3 w-full text-sm">
       <thead class="border-b text-left text-xs uppercase tracking-wide text-slate-500">
         <tr><th class="py-2">Ukuran</th><th class="text-right">Terpilih</th><th class="text-right">Penuh</th></tr>

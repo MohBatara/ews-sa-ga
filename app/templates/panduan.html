@@ -31,7 +31,7 @@
   <p class="mt-3 text-slate-700">
     s adalah vektor biner (1 = variabel masuk model), L(s) likelihood model logit, |s| jumlah variabel terpilih, dan n jumlah
     hari data latih. Target: apakah terjadi tekanan pasar (indeks tekanan pasar di atas persentil 95 data latih)
-    dalam 10 hari bursa ke depan. Data latih 2006&ndash;2019, data uji 2020&ndash;sekarang.
+    dalam 10 hari bursa ke depan. Data latih 2006 sampai 2019, data uji 2020 sampai sekarang.
   </p>
 </section>
 
@@ -60,7 +60,7 @@ uvicorn app.main:app</pre>
     <li><code>src/fetch_data.py</code>: ambil data VIX, indeks dolar AS, yield AS 10 tahun, dan Brent dari FRED API.
         Kurs USD/IDR dan IHSG dari berkas CSV Investing.com.</li>
     <li><code>src/prepare_data.py</code>: hitung 16 fitur &times; 2 lag (0 dan 5 hari) = 32 kandidat, indeks tekanan pasar, dan target.</li>
-    <li><code>src/model.py</code>: regresi logistik (Newton&ndash;Raphson), fungsi tujuan BIC, AUC, ambang alarm.</li>
+    <li><code>src/model.py</code>: regresi logistik (Newton-Raphson), fungsi tujuan BIC, AUC, ambang alarm.</li>
     <li><code>src/sa.py</code> dan <code>src/ga.py</code>: algoritma SA dan GA.</li>
     <li><code>src/compare.py</code>, <code>src/param_analysis.py</code>, <code>src/scenarios.py</code>: eksperimen (hasil di <code>results/</code>).</li>
     <li><code>app/main.py</code>: aplikasi web yang memanggil modul-modul di atas.</li>
@@ -78,7 +78,7 @@ uvicorn app.main:app</pre>
         Seed yang sama menghasilkan run yang sama persis; ganti seed untuk melihat variasi antarrun.
         Keterangan &ldquo;model baru diestimasi&rdquo; menunjukkan berapa model yang benar-benar dihitung (sisanya dari cache).</dd></div>
     <div><dt class="font-medium">Perbandingan</dt>
-      <dd>Hasil 30 replikasi SA dan GA dengan seed dan anggaran evaluasi yang sama: tabel ringkasan, uji Mann&ndash;Whitney,
+      <dd>Hasil 30 replikasi SA dan GA dengan seed dan anggaran evaluasi yang sama: tabel ringkasan, uji Mann-Whitney,
         kurva konvergensi rata-rata, dan diagram kotak.</dd></div>
     <div><dt class="font-medium">Parameter &amp; Skenario</dt>
       <dd>Pengaruh variasi setiap parameter, skenario data simulasi (variabel benar diketahui) dengan ukuran masalah 20 dan 40,
@@ -95,10 +95,10 @@ uvicorn app.main:app</pre>
     <thead class="border-b text-left text-slate-500"><tr><th class="p-3">Parameter</th><th class="p-3">Arti dan saran</th></tr></thead>
     <tbody class="divide-y text-slate-700">
       <tr><td class="p-3 font-medium">SA: solusi awal</td><td class="p-3">Titik mulai pencarian. Pada data ini &ldquo;model kosong&rdquo; paling andal.</td></tr>
-      <tr><td class="p-3 font-medium">SA: &alpha;</td><td class="p-3">Laju pendinginan T &larr; &alpha;T. Terlalu kecil: membeku di optimum lokal. Terlalu besar: anggaran habis saat suhu masih tinggi.</td></tr>
+      <tr><td class="p-3 font-medium">SA: &alpha;</td><td class="p-3">Laju pendinginan: suhu dikalikan &alpha; setiap tingkat suhu. Terlalu kecil: membeku di optimum lokal. Terlalu besar: anggaran habis saat suhu masih tinggi.</td></tr>
       <tr><td class="p-3 font-medium">SA: L</td><td class="p-3">Jumlah langkah per tingkat suhu. Panjang jadwal &asymp; L &times; ln(10<sup>&minus;4</sup>)/ln &alpha; sebaiknya sebanding dengan anggaran.</td></tr>
       <tr><td class="p-3 font-medium">SA: p<sub>0</sub></td><td class="p-3">Peluang menerima langkah memburuk di awal; menentukan suhu awal T<sub>0</sub> secara otomatis.</td></tr>
-      <tr><td class="p-3 font-medium">GA: N</td><td class="p-3">Ukuran populasi. Terlalu kecil (10&ndash;20) menyebabkan konvergensi prematur; 50 efisien.</td></tr>
+      <tr><td class="p-3 font-medium">GA: N</td><td class="p-3">Ukuran populasi. Terlalu kecil (10 sampai 20) menyebabkan konvergensi prematur; 50 efisien.</td></tr>
       <tr><td class="p-3 font-medium">GA: p<sub>c</sub>, p<sub>m</sub></td><td class="p-3">Peluang pindah silang dan mutasi per gen. p<sub>m</sub> = 1/k (&asymp; 0,031) terbaik; p<sub>m</sub> besar merusak solusi bagus.</td></tr>
       <tr><td class="p-3 font-medium">GA: seleksi, pindah silang, elit</td><td class="p-3">Cara memilih orang tua, cara menggabungkan kromosom, dan jumlah individu terbaik yang dipertahankan.</td></tr>
       <tr><td class="p-3 font-medium">Anggaran, stagnasi</td><td class="p-3">Kriteria berhenti: batas jumlah evaluasi BIC, dan batas tingkat suhu/generasi tanpa perbaikan.</td></tr>
@@ -112,7 +112,7 @@ uvicorn app.main:app</pre>
     Buka menu <b>Pembaruan Data</b>. Data FRED (VIX, yield AS, indeks dolar AS, Brent) dan kurs USD/IDR
     (Bank Indonesia, lewat Frankfurter API) diperbarui otomatis setiap hari kerja pukul 17.30 WIB selama server menyala,
     atau kapan saja dengan tombol <b>Perbarui dari API</b>. IHSG diperbarui dengan mengunggah berkas CSV dari Investing.com
-    (Historical Data &rarr; Download). Status EWS mengikuti hari bursa IHSG terakhir, jadi tanpa data IHSG baru tidak ada hari baru.
+    (tab Historical Data, lalu Download). Status EWS mengikuti hari bursa IHSG terakhir, jadi tanpa data IHSG baru tidak ada hari baru.
   </p>
   <p class="mt-2 text-slate-700">Cara lain dari Terminal:</p>
 <pre class="mt-3 overflow-x-auto rounded bg-slate-900 p-4 text-sm text-slate-100">python src/update_data.py

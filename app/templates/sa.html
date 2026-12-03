@@ -8,7 +8,7 @@
   <h1 class="text-2xl font-semibold">Simulated Annealing</h1>
   <p class="mt-2 max-w-3xl text-slate-600">
     Solusi = vektor biner (1 = variabel masuk model). Tetangga = balik satu bit.
-    Langkah memburuk diterima dengan peluang exp(&minus;&Delta;BIC / T); suhu turun T &larr; &alpha;T setiap L iterasi.
+    Langkah memburuk diterima dengan peluang exp(&minus;&Delta;BIC / T); suhu dikalikan &alpha; setiap L iterasi.
   </p>
 
 <!-- CATATAN-LAB: run di halaman ini tidak mengubah model EWS -->
@@ -37,7 +37,7 @@
         <label class="block">L (iterasi per suhu)
           <input type="number" min="1" max="500" x-model.number="p.L" class="mt-1 w-full rounded p-2 ring-1 ring-slate-200">
         </label>
-        <label class="block">p<sub>0</sub> (peluang terima di awal &rarr; T<sub>0</sub>): <b x-text="p.p0"></b>
+        <label class="block">p<sub>0</sub> (peluang terima di awal, penentu T<sub>0</sub>): <b x-text="p.p0"></b>
           <input type="range" min="0.5" max="0.95" step="0.05" x-model.number="p.p0" class="w-full">
         </label>
         <label class="block">Anggaran evaluasi BIC
@@ -99,12 +99,12 @@
       </div>
 
       <div x-show="res" class="rounded-lg bg-white p-5 shadow-sm">
-        <h2 class="font-semibold">Model terpilih dan kinerjanya di data uji (2020&ndash;sekarang)</h2>
+        <h2 class="font-semibold">Model terpilih dan kinerjanya di data uji (2020 sampai sekarang)</h2>
         <p class="mt-1 text-sm text-slate-600" x-show="res">
-          AUC latih <b x-text="res && res.evaluation.auc_train.toFixed(3)"></b> &middot;
-          AUC uji <b x-text="res && res.evaluation.auc_test.toFixed(3)"></b> &middot;
-          sensitivitas <b x-text="res && pct(res.evaluation.sensitivitas)"></b> &middot;
-          spesifisitas <b x-text="res && pct(res.evaluation.spesifisitas)"></b> &middot;
+          AUC latih <b x-text="res && res.evaluation.auc_train.toFixed(3)"></b>,
+          AUC uji <b x-text="res && res.evaluation.auc_test.toFixed(3)"></b>,
+          sensitivitas <b x-text="res && pct(res.evaluation.sensitivitas)"></b>,
+          spesifisitas <b x-text="res && pct(res.evaluation.spesifisitas)"></b>,
           presisi <b x-text="res && pct(res.evaluation.presisi)"></b>
         </p>
         <div class="mt-3 flex flex-wrap gap-2">

@@ -60,7 +60,7 @@
     <tbody class="divide-y divide-slate-100">
       {% for e in ews.episodes %}
         <tr class="hover:bg-slate-50">
-          <td class="px-5 py-3 font-medium text-slate-700">{{ e.mulai }}{% if e.selesai != e.mulai %} &ndash; {{ e.selesai }}{% endif %}</td>
+          <td class="px-5 py-3 font-medium text-slate-700">{{ e.mulai }}{% if e.selesai != e.mulai %} sampai {{ e.selesai }}{% endif %}</td>
           <td class="px-5 py-3 text-right">{{ e.hari_tekanan }}</td>
           <td class="px-5 py-3">
             {% if e.terdeteksi %}
