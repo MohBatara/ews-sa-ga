@@ -40,7 +40,8 @@ from starlette.middleware.sessions import SessionMiddleware
 
 from app import auth
 from app.core import APP_DIR, RESULTS_DIR, evaluate_solution, get_best_solution, get_data, records
-from app.ews_service import get_ews, get_market
+from app.ews_service import FEATURE_LABELS, get_ews, get_market
+from app.statistik import analisis_lanjut
 import update_data
 from ga import DEFAULT_PARAMS as GA_DEFAULTS, run_ga
 from sa import DEFAULT_PARAMS as SA_DEFAULTS, run_sa
@@ -361,6 +362,12 @@ def box_stats(values) -> list[float]:
     return [float(v) for v in np.percentile(values, [0, 25, 50, 75, 100])]
 
 
+def label_pendek(nama: str) -> str:
+    """'usdidr_ret5_lag5' -> 'Perubahan kurs USD/IDR 5 hari, lag 5' (untuk grafik dan tabel)."""
+    base, lag = nama.rsplit("_lag", 1)
+    return FEATURE_LABELS.get(base, base) + (f", lag {lag}" if lag != "0" else "")
+
+
 @lru_cache
 def get_comparison() -> dict | None:
     runs_file, curves_file = RESULTS_DIR / "compare_runs.csv", RESULTS_DIR / "compare_curves.csv"
@@ -393,7 +400,11 @@ def get_comparison() -> dict | None:
                 mean="mean", lo=lambda s: s.quantile(0.1), hi=lambda s: s.quantile(0.9)).reset_index()
             curves[algo] = records(agg)
 
-    return {"summary": records(summary), "tests": tests, "curves": curves,
+    # Analisis lanjutan: selang Wilson, uji Fisher, A12, peluang berhasil per anggaran,
+    # frekuensi variabel terpilih, dan keragaman solusi (lihat app/statistik.py)
+    lanjut = analisis_lanjut(runs, get_data()["names"], label_pendek)
+
+    return {"summary": records(summary), "tests": tests, "curves": curves, "lanjut": lanjut,
             "bic_star": float(runs["bic"].min()),
             "box_eval": {a: box_stats(g["eval_to_best"]) for a, g in runs.groupby("algo")},
             "box_bic": {a: box_stats(g["bic"]) for a, g in runs.groupby("algo")}}
