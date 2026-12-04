@@ -1,5 +1,13 @@
 {% extends "base.html" %}
 {% block title %}Model Peringatan{% endblock %}
+{% macro angka(v, d=1) -%}
+{{ ("{:,.%df}" % d).format(v).replace(",", "X").replace(".", ",").replace("X", ".") }}
+{%- endmacro %}
+{% macro persen(v, d=1) -%}{{ angka(v * 100, d) }}%{%- endmacro %}
+{% macro tanggal(t) -%}
+{% set b = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"] %}
+{%- set x = t.split("-") -%}{{ x[2]|int }} {{ b[x[1]|int - 1] }} {{ x[0] }}
+{%- endmacro %}
 {% block crumb %}Laboratorium Model / <b class="text-slate-700">Model Peringatan</b>{% endblock %}
 
 {% block content %}
@@ -97,6 +105,172 @@
   </div>
 </div>
 
+{% if ev %}
+{% set NAMA = {"terpilih": "Model terpilih (SA/GA)", "penuh": "Model penuh, 32 variabel", "itp": "ITP hari ini saja", "persistensi": "Persistensi 10 hari"} %}
+{% set S = {} %}{% for r in ev.semua %}{% set _ = S.update({r.kunci: r}) %}{% endfor %}
+{% set T = {} %}{% for r in ev.hari_tenang.baris %}{% set _ = T.update({r.kunci: r}) %}{% endfor %}
+{% set RE = ev.ringkas_episode %}
+<!-- ================= Evaluasi peringatan dini ================= -->
+<section id="evaluasi" class="mt-8">
+  <h2 class="text-lg font-semibold text-slate-900">Evaluasi peringatan dini</h2>
+  <p class="mt-1 max-w-4xl text-sm leading-relaxed text-slate-600">
+    Tekanan pasar cenderung berlanjut beberapa hari, sehingga angka harian bisa tampak bagus hanya karena tekanan
+    yang sedang berlangsung mudah ditebak. Karena itu model dinilai di tiga tingkat dan dibandingkan dengan dua pembanding
+    sederhana: <b>ITP hari ini saja</b> (regresi logistik satu variabel) dan <b>persistensi</b> (alarm bila ada hari tekanan
+    dalam 10 hari bursa terakhir). Data uji {{ tanggal(ev.periode_uji[0]) }} sampai {{ tanggal(ev.periode_uji[1]) }},
+    {{ angka(ev.n_uji, 0) }} hari bursa.
+  </p>
+
+  <!-- Ringkasan -->
+  <div class="mt-4 grid grid-cols-2 gap-4 xl:grid-cols-4">
+    <div class="card p-5">
+      <div class="text-sm text-slate-500">AUC, semua hari uji</div>
+      <div class="mt-1 text-3xl font-semibold text-slate-900">{{ angka(S.terpilih.auc_uji, 3) }}</div>
+      <div class="mt-1 text-sm text-slate-500">ITP saja {{ angka(S.itp.auc_uji, 3) }}, persistensi {{ angka(S.persistensi.auc_uji, 3) }}</div>
+    </div>
+    <div class="card p-5">
+      <div class="text-sm text-slate-500">AUC, hari tenang saja</div>
+      <div class="mt-1 text-3xl font-semibold text-slate-900">{{ angka(T.terpilih.auc, 3) }}</div>
+      <div class="mt-1 text-sm text-slate-500">ITP saja {{ angka(T.itp.auc, 3) }}</div>
+    </div>
+    <div class="card p-5">
+      <div class="text-sm text-slate-500">Episode didahului alarm</div>
+      <div class="mt-1 text-3xl font-semibold text-slate-900">{{ RE.terpilih.terdeteksi }} <span class="text-base font-normal text-slate-500">dari {{ ev.episode|length }}</span></div>
+      <div class="mt-1 text-sm text-slate-500">median tenggang {{ angka(RE.terpilih.median_tenggang, 0) }} hari bursa</div>
+    </div>
+    <div class="card p-5">
+      <div class="text-sm text-slate-500">Periode alarm yang diikuti tekanan</div>
+      <div class="mt-1 text-3xl font-semibold text-slate-900">{{ ev.alarm.diikuti }} <span class="text-base font-normal text-slate-500">dari {{ ev.alarm.periode }}</span></div>
+      <div class="mt-1 text-sm text-slate-500">Waspada pada {{ persen(ev.alarm.porsi_hari, 0) }} hari uji</div>
+    </div>
+  </div>
+
+  <div class="mt-4 grid grid-cols-1 gap-4 xl:grid-cols-5">
+    <!-- Tingkat 1 dan 2 -->
+    <div class="card p-5 xl:col-span-3">
+      <h3 class="font-semibold text-slate-900">Semua hari dan hari tenang</h3>
+      <p class="mt-1 text-sm text-slate-500">
+        Hari tenang = hari tanpa tekanan dalam 10 hari bursa terakhir ({{ angka(ev.hari_tenang.n, 0) }} hari,
+        {{ ev.hari_tenang.positif }} di antaranya diikuti tekanan, {{ persen(ev.hari_tenang.rasio) }}).
+        Di sinilah peringatan dini benar-benar diuji. Ambang alarm tiap model dipilih di data latih dengan cara yang sama.
+      </p>
+      <div class="mt-3 overflow-x-auto">
+        <table class="w-full text-sm">
+          <thead class="text-left">
+            <tr class="border-b border-slate-100">
+              <th class="py-2 pr-3">Model</th>
+              <th class="px-2 text-right" colspan="4">Semua hari uji ({{ persen(ev.rasio_uji) }} diikuti tekanan)</th>
+              <th class="pl-4 text-right" colspan="3">Hari tenang</th>
+            </tr>
+            <tr class="border-b border-slate-100">
+              <th class="py-2"></th>
+              <th class="px-2 text-right">AUC</th><th class="px-2 text-right">Sensitivitas</th>
+              <th class="px-2 text-right">Spesifisitas</th><th class="px-2 text-right">Presisi</th>
+              <th class="pl-4 text-right">AUC</th><th class="px-2 text-right">Sensitivitas</th><th class="pl-2 text-right">Presisi</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-slate-100">
+            {% for kunci in ["terpilih", "penuh", "itp", "persistensi"] %}
+              {% set r = S[kunci] %}
+              <tr class="{{ 'font-semibold text-slate-900' if kunci == 'terpilih' else '' }}">
+                <td class="py-2 pr-3">{{ NAMA[kunci] }}</td>
+                <td class="px-2 text-right">{{ angka(r.auc_uji, 3) }}</td>
+                <td class="px-2 text-right">{{ persen(r.sensitivitas) }}</td>
+                <td class="px-2 text-right">{{ persen(r.spesifisitas) }}</td>
+                <td class="px-2 text-right">{{ persen(r.presisi) }}</td>
+                {% if kunci in T %}
+                  <td class="pl-4 text-right">{{ angka(T[kunci].auc, 3) }}</td>
+                  <td class="px-2 text-right">{{ persen(T[kunci].sensitivitas) }}</td>
+                  <td class="pl-2 text-right">{{ persen(T[kunci].presisi) }}</td>
+                {% else %}
+                  <td class="pl-4 text-right text-slate-400" colspan="3">tidak berlaku</td>
+                {% endif %}
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      <p class="mt-3 text-xs text-slate-500">
+        Persistensi selalu bernilai 0 di hari tenang menurut definisinya, sehingga tidak bisa dinilai di sana.
+      </p>
+    </div>
+
+    <!-- Kalibrasi -->
+    <div class="card p-5 xl:col-span-2">
+      <h3 class="font-semibold text-slate-900">Kalibrasi peluang</h3>
+      <p class="mt-1 text-sm text-slate-500">
+        Hari uji dibagi lima kelompok menurut peluang model. Titik di garis putus-putus berarti peluang sesuai kenyataan.
+        Skor Brier {{ angka(ev.brier, 3) }}, sedangkan tebakan rata-rata {{ angka(ev.brier_ref, 3) }}
+        ({{ persen(ev.brier_skill, 0) }} lebih baik).
+      </p>
+      <div id="chartKalibrasi" style="height: 250px"></div>
+    </div>
+  </div>
+
+  <!-- Tingkat 3: episode -->
+  <div class="card mt-4 p-5">
+    <h3 class="font-semibold text-slate-900">Episode tekanan di data uji</h3>
+    <p class="mt-1 text-sm text-slate-500">
+      Awal episode = hari tekanan pertama setelah sedikitnya 10 hari bursa tanpa tekanan. Tenggang = berapa hari bursa
+      sebelum hari itu alarm pertama menyala, dalam jendela 10 hari.
+    </p>
+    <div class="mt-3 overflow-x-auto">
+      <table class="w-full text-sm">
+        <thead class="text-left">
+          <tr class="border-b border-slate-100">
+            <th class="py-2 pr-3">Awal episode</th>
+            <th class="px-2">Model terpilih</th>
+            <th class="px-2">ITP hari ini saja</th>
+            <th class="pl-2 text-right">Peluang model sehari sebelumnya</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-slate-100">
+          {% for e in ev.episode %}
+            <tr>
+              <td class="py-2 pr-3 font-medium text-slate-800">{{ tanggal(e.awal) }}</td>
+              {% for n in ["terpilih", "itp"] %}
+                <td class="px-2">
+                  {% if e[n].terdeteksi %}
+                    <span class="rounded-full px-2.5 py-0.5 text-xs font-medium
+                                 {{ 'bg-sky-50 text-sky-800' if e[n].tenggang >= 5 else 'bg-amber-50 text-amber-800' }}">
+                      {{ e[n].tenggang }} hari sebelumnya</span>
+                  {% else %}
+                    <span class="rounded-full bg-red-50 px-2.5 py-0.5 text-xs font-medium text-red-700">terlewat</span>
+                  {% endif %}
+                </td>
+              {% endfor %}
+              <td class="pl-2 text-right tabular-nums">{{ persen(e.p_sebelum) }}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <p class="mt-3 text-sm text-slate-600">
+      Model terpilih menangkap {{ RE.terpilih.terdeteksi }} dari {{ ev.episode|length }} episode; {{ RE.terpilih.tenggang_5_lebih }}
+      di antaranya 5 hari bursa atau lebih sebelumnya, dan {{ RE.terpilih.tenggang_1 }} hanya sehari sebelumnya.
+      ITP saja menangkap {{ RE.itp.terdeteksi }} episode dengan median tenggang {{ angka(RE.itp.median_tenggang, 0) }} hari.
+    </p>
+  </div>
+
+  <!-- Cara membaca -->
+  <div class="mt-4 rounded-xl bg-amber-50 p-5 text-sm leading-relaxed text-amber-950 ring-1 ring-amber-200">
+    <div class="font-semibold">Cara membaca hasil ini</div>
+    <ul class="mt-2 list-disc space-y-1 pl-5">
+      <li>Di semua hari uji, model {{ "lebih baik" if S.terpilih.auc_uji > S.itp.auc_uji else "tidak lebih baik" }} daripada ITP saja
+          (AUC {{ angka(S.terpilih.auc_uji, 3) }} dibanding {{ angka(S.itp.auc_uji, 3) }}), dengan alarm palsu lebih sedikit
+          (spesifisitas {{ persen(S.terpilih.spesifisitas) }} dibanding {{ persen(S.itp.spesifisitas) }}).</li>
+      <li>Di hari tenang, model menangkap {{ persen(T.terpilih.sensitivitas, 0) }} tekanan yang akan datang dengan presisi
+          {{ persen(T.terpilih.presisi, 0) }}, sementara rasio dasarnya {{ persen(ev.hari_tenang.rasio) }}. Peringatannya bermakna,
+          tetapi sebagian besar tekanan yang muncul dari kondisi tenang belum tertangkap.</li>
+      <li>Per episode, tenggangnya pendek (median {{ angka(RE.terpilih.median_tenggang, 0) }} hari bursa). Sistem ini lebih tepat disebut
+          pemantau dan peringatan jangka sangat pendek daripada peramal krisis.</li>
+      <li>Dari {{ ev.alarm.periode }} periode alarm, {{ ev.alarm.tidak_diikuti }} tidak diikuti tekanan dalam 10 hari bursa.
+          Biaya alarm palsu perlu dipertimbangkan bersama manfaat peringatannya.</li>
+    </ul>
+  </div>
+</section>
+{% endif %}
+
 <div class="card mt-6 p-5 text-sm text-slate-600">
   Ingin melihat bagaimana model ini ditemukan? Jalankan pencarian di
   <a href="/sa" class="font-medium text-sky-700 hover:underline">Simulated Annealing</a> atau
@@ -116,5 +290,26 @@ echarts.init(document.getElementById("coef")).setOption({
   series: [{ type: "bar", barWidth: "60%",
              data: C.map(r => ({ value: r.beta, itemStyle: { color: r.beta > 0 ? "#dc2626" : "#0284c7", borderRadius: 3 } })) }],
 });
+
+{% if ev %}
+// Kalibrasi: rata-rata peluang model (x) dan frekuensi tekanan sesungguhnya (y) per kelompok
+(function () {
+  const K = {{ ev.kalibrasi | tojson }};
+  echarts.init(document.getElementById("chartKalibrasi")).setOption({
+    tooltip: { trigger: "item", formatter: p => p.seriesIndex === 1
+      ? `Kelompok ${p.dataIndex + 1} (${K[p.dataIndex].n} hari)<br>Peluang model rata-rata <b>${pct(p.value[0])}</b><br>Tekanan sesungguhnya <b>${pct(p.value[1])}</b>` : "" },
+    grid: { left: 48, right: 16, top: 16, bottom: 44 },
+    xAxis: { type: "value", min: 0, max: 0.8, name: "peluang model", nameLocation: "middle", nameGap: 28,
+             axisLabel: { formatter: v => Math.round(v * 100) + "%" } },
+    yAxis: { type: "value", min: 0, max: 0.8, axisLabel: { formatter: v => Math.round(v * 100) + "%" } },
+    series: [
+      { type: "line", data: [[0, 0], [0.8, 0.8]], symbol: "none", silent: true, color: "#a1a1aa",
+        lineStyle: { type: [4, 4], width: 1 } },
+      { type: "line", data: K.map(k => [k.rata_p, k.frekuensi]), color: "#1f8a55", smooth: false,
+        symbol: "circle", symbolSize: 9 },
+    ],
+  });
+})();
+{% endif %}
 </script>
 {% endblock %}

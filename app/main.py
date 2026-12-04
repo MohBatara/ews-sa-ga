@@ -41,7 +41,7 @@ from starlette.middleware.sessions import SessionMiddleware
 from app import auth
 from app.core import APP_DIR, RESULTS_DIR, evaluate_solution, get_best_solution, get_data, records
 from app.ews_service import FEATURE_LABELS, get_ews, get_market
-from app.statistik import analisis_lanjut
+from app.statistik import analisis_lanjut, evaluasi_peringatan
 import update_data
 from ga import DEFAULT_PARAMS as GA_DEFAULTS, run_ga
 from sa import DEFAULT_PARAMS as SA_DEFAULTS, run_sa
@@ -259,10 +259,21 @@ def ews_lama():
 # ======================================================================
 # 2. Laboratorium Model (wajib login)
 # ======================================================================
+@lru_cache
+def get_evaluasi() -> dict | None:
+    """Evaluasi peringatan dini model terpilih (app/statistik.py). Dihitung sekali per server menyala."""
+    f = RESULTS_DIR / "compare_runs.csv"
+    if not f.exists():
+        return None
+    runs = pd.read_csv(f, dtype={"solution": str})
+    terpilih = np.array([c == "1" for c in runs.loc[runs["bic"].idxmin(), "solution"]], dtype=int)
+    return evaluasi_peringatan(get_data(), terpilih)
+
+
 @app.get("/model", response_class=HTMLResponse)
 def model_peringatan(request: Request, user: str = Depends(page_user)):
     d = get_data()
-    return render(request, "model.html", ews=get_ews(), best=get_best_solution(),
+    return render(request, "model.html", ews=get_ews(), best=get_best_solution(), ev=get_evaluasi(),
                   k=d["k"], n_models=2 ** d["k"], n_train=len(d["y_train"]), n_test=len(d["y_test"]),
                   rate_train=float(d["y_train"].mean()), bic_empty=d["bic_empty"], bic_full=d["bic_full"])
 

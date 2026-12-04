@@ -153,3 +153,101 @@ def analisis_lanjut(runs: pd.DataFrame, names: list[str], label) -> dict:
         "frekuensi": frekuensi_variabel(runs, names, label),
         "keragaman": keragaman_solusi(runs, names, label),
     }
+
+
+# ======================================================================
+# Evaluasi peringatan dini (halaman Model Peringatan)
+# ======================================================================
+# Tiga tingkat penilaian, karena tekanan pasar cenderung berlanjut beberapa hari:
+#   1. semua hari uji        : ukuran baku (AUC, sensitivitas, spesifisitas, presisi)
+#   2. hari tenang           : hanya hari tanpa tekanan dalam 10 hari terakhir, jadi tekanan yang sedang
+#                              berlangsung tidak ikut "menolong" model. Inilah ujian peringatan dini sesungguhnya.
+#   3. episode tekanan       : apakah awal setiap episode didahului alarm, dan berapa hari sebelumnya
+# Model dibandingkan dengan dua pembanding sederhana: ITP hari ini saja, dan aturan persistensi
+# ("ada hari tekanan dalam 10 hari terakhir").
+def evaluasi_peringatan(d: dict, terpilih: np.ndarray, horizon: int = 10) -> dict:
+    from app.core import auc, choose_cutoff, classify_metrics, fit_logit, predict_proba
+
+    fr = d["frame"]
+    tr = fr[(fr["split"] == "train") & fr["target"].notna()]
+    te = fr[(fr["split"] == "test") & fr["target"].notna()]
+    Xtr, ytr, Xte, yte = d["X_train"], d["y_train"], d["X_test"], d["y_test"]
+    if len(tr) != len(ytr) or len(te) != len(yte):
+        raise ValueError("Baris dataset.csv tidak cocok dengan data model")
+
+    # Skor setiap model di data latih dan uji
+    skor = {}
+    for nama, idx in [("terpilih", np.flatnonzero(terpilih)), ("penuh", np.arange(Xtr.shape[1]))]:
+        b, _ = fit_logit(Xtr[:, idx], ytr)
+        skor[nama] = (predict_proba(b, Xtr[:, idx]), predict_proba(b, Xte[:, idx]))
+    mu, sd = tr["itp"].mean(), tr["itp"].std()
+    z_tr, z_te = ((tr["itp"] - mu) / sd).to_numpy()[:, None], ((te["itp"] - mu) / sd).to_numpy()[:, None]
+    b1, _ = fit_logit(z_tr, ytr)
+    skor["itp"] = (predict_proba(b1, z_tr), predict_proba(b1, z_te))
+    tekanan = fr["stress"].fillna(0).astype(int)
+    baru_ini = tekanan.rolling(horizon, min_periods=1).max()          # 1 bila ada tekanan dalam 10 hari terakhir
+    skor["persistensi"] = (baru_ini.loc[tr.index].to_numpy(float), baru_ini.loc[te.index].to_numpy(float))
+    ambang = {n: float(choose_cutoff(ytr, s[0])) for n, s in skor.items()}
+
+    def ukuran(y, s, c):
+        m = classify_metrics(y, s, c)
+        return {"sensitivitas": float(m["sensitivitas"]), "spesifisitas": float(m["spesifisitas"]),
+                "presisi": float(m["presisi"])}
+
+    # 1. Semua hari uji
+    semua = [{"kunci": n, "auc_latih": float(auc(ytr, s[0])), "auc_uji": float(auc(yte, s[1])),
+              "ambang": ambang[n], **ukuran(yte, s[1], ambang[n])} for n, s in skor.items()]
+
+    # 2. Hari tenang
+    tenang = baru_ini.loc[te.index].to_numpy() == 0
+    hari_tenang = {"n": int(tenang.sum()), "positif": int(yte[tenang].sum()), "rasio": float(yte[tenang].mean()),
+                   "baris": [{"kunci": n, "auc": float(auc(yte[tenang], skor[n][1][tenang])),
+                              **ukuran(yte[tenang], skor[n][1][tenang], ambang[n])}
+                             for n in ("terpilih", "penuh", "itp")]}
+
+    # 3. Episode: hari tekanan pertama setelah sedikitnya 10 hari bursa tanpa tekanan
+    tgl = tr.index.append(te.index)
+    st = tekanan.loc[tgl]
+    p_all = {n: pd.Series(np.r_[skor[n][0], skor[n][1]], index=tgl) for n in ("terpilih", "itp")}
+    awal = [t for i, t in enumerate(st.index)
+            if t >= te.index[0] and st.iloc[i] == 1 and st.iloc[max(0, i - horizon):i].sum() == 0]
+    episode = []
+    for t in awal:
+        i = tgl.get_loc(t)
+        r = {"awal": str(t.date()), "p_sebelum": float(p_all["terpilih"].iloc[i - 1])}
+        for n in ("terpilih", "itp"):
+            jendela = p_all[n].iloc[max(0, i - horizon):i].to_numpy()      # 1 sampai 10 hari bursa sebelumnya
+            kena = np.flatnonzero(jendela >= ambang[n])
+            r[n] = {"terdeteksi": bool(len(kena)), "tenggang": int(len(jendela) - kena[0]) if len(kena) else 0}
+        episode.append(r)
+
+    def ringkas_ep(n):
+        t = [e[n]["tenggang"] for e in episode if e[n]["terdeteksi"]]
+        return {"terdeteksi": len(t), "median_tenggang": float(np.median(t)) if t else 0.0,
+                "tenggang_5_lebih": int(sum(x >= 5 for x in t)), "tenggang_1": int(sum(x == 1 for x in t))}
+
+    # Beban alarm model terpilih di data uji
+    al = (skor["terpilih"][1] >= ambang["terpilih"]).astype(int)
+    stu = st.loc[te.index].to_numpy()
+    periode, mulai = [], None
+    for i, v in enumerate(al):
+        if v and mulai is None:
+            mulai = i
+        if mulai is not None and (not v or i == len(al) - 1):
+            periode.append((mulai, i if v else i - 1)); mulai = None
+    tepat = [bool(stu[a:min(len(stu), b + horizon + 1)].any()) for a, b in periode]
+
+    # Kalibrasi: lima kelompok sama besar menurut peluang
+    s_te = skor["terpilih"][1]
+    kel = pd.qcut(pd.Series(s_te), 5, labels=False, duplicates="drop")
+    kalibrasi = [{"rata_p": float(s_te[kel == g].mean()), "frekuensi": float(yte[kel == g].mean()), "n": int((kel == g).sum())}
+                 for g in sorted(kel.unique())]
+    brier = float(np.mean((s_te - yte) ** 2)); brier_ref = float(np.mean((ytr.mean() - yte) ** 2))
+
+    return {"rasio_uji": float(yte.mean()), "n_uji": int(len(yte)), "semua": semua, "hari_tenang": hari_tenang,
+            "episode": episode, "ringkas_episode": {n: ringkas_ep(n) for n in ("terpilih", "itp")},
+            "alarm": {"porsi_hari": float(al.mean()), "periode": len(periode), "diikuti": int(sum(tepat)),
+                      "tidak_diikuti": int(len(tepat) - sum(tepat)),
+                      "median_lama": float(np.median([b - a + 1 for a, b in periode])) if periode else 0.0},
+            "kalibrasi": kalibrasi, "brier": brier, "brier_ref": brier_ref, "brier_skill": 1 - brier / brier_ref,
+            "periode_uji": [str(te.index[0].date()), str(te.index[-1].date())]}
