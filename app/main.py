@@ -232,7 +232,7 @@ def pembaruan_data(request: Request, user: str = Depends(page_user)):
 
 @app.post("/api/update")
 async def api_update(user: str = Depends(api_user)):
-    """Tombol "Perbarui dari API": FRED + kurs USD/IDR Bank Indonesia."""
+    """Tombol "Perbarui dari API": FRED, kurs USD/IDR Bank Indonesia, dan IHSG Yahoo Finance."""
     return await asyncio.to_thread(do_update, True, None, "tombol dashboard")
 
 

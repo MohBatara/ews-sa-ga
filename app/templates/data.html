@@ -6,7 +6,7 @@
 {% set NAMES = {"usdidr": "Kurs USD/IDR", "ihsg": "IHSG", "vix": "VIX", "dolar_as": "Indeks dolar AS",
                 "yield_as10": "Yield obligasi AS 10 th", "brent": "Minyak Brent"} %}
 {% set SOURCES = {"usdidr": ("Frankfurter API (kurs transaksi Bank Indonesia) atau CSV Investing.com", "otomatis"),
-                  "ihsg": ("Unggah CSV Investing.com", "manual"),
+                  "ihsg": ("EODHD API, dicocokkan dulu dengan data lama; cadangan: Yahoo Finance atau CSV Investing.com", "otomatis"),
                   "vix": ("FRED API", "otomatis"), "dolar_as": ("FRED API", "otomatis"),
                   "yield_as10": ("FRED API", "otomatis"), "brent": ("FRED API", "otomatis")} %}
 
@@ -30,13 +30,13 @@
     <div class="label">Pembaruan otomatis</div>
     <div class="mt-1 text-lg font-semibold {{ 'text-emerald-700' if auto else 'text-slate-500' }}">{{ "Aktif" if auto else "Nonaktif" }}</div>
     <div class="text-xs text-slate-500">
-      {% if auto and next_run %}Berikutnya: {{ next_run }}<br>FRED + kurs USD/IDR, selama server menyala{% else %}Jalankan server tanpa EWS_AUTO_UPDATE=0 untuk mengaktifkan{% endif %}
+      {% if auto and next_run %}Berikutnya: {{ next_run }}<br>FRED, kurs USD/IDR, dan IHSG, selama server menyala{% else %}Jalankan server tanpa EWS_AUTO_UPDATE=0 untuk mengaktifkan{% endif %}
     </div>
   </div>
   <div class="card flex flex-col justify-between p-5">
     <div>
       <div class="label">Perbarui sekarang</div>
-      <div class="text-xs text-slate-500">Ambil data terbaru dari FRED dan Bank Indonesia (perlu internet).</div>
+      <div class="text-xs text-slate-500">Ambil data terbaru dari FRED, Bank Indonesia, dan EODHD (perlu internet).</div>
     </div>
     <button @click="updateApi()" :disabled="busy"
             class="mt-3 rounded-lg bg-sky-700 py-2 text-sm font-medium text-white hover:bg-sky-800 disabled:opacity-50">
@@ -48,11 +48,14 @@
 <!-- Hasil pembaruan terakhir dari tombol/unggah -->
 <template x-if="result">
   <div class="mt-4 rounded-xl p-4 text-sm ring-1"
-       :class="result.dibangun_ulang ? 'bg-emerald-50 text-emerald-800 ring-emerald-200' : 'bg-red-50 text-red-800 ring-red-200'">
+       :class="!result.dibangun_ulang ? 'bg-red-50 text-red-800 ring-red-200'
+               : result.hasil.some(r => !r.ok) ? 'bg-amber-50 text-amber-900 ring-amber-200'
+               : 'bg-emerald-50 text-emerald-800 ring-emerald-200'">
     <div class="font-medium" x-text="summary(result)"></div>
     <ul class="mt-2 space-y-0.5">
       <template x-for="r in result.hasil">
-        <li x-text="r.seri + ': ' + (r.ok ? (r.baru + ' tanggal baru, data terakhir ' + r.terakhir) : ('gagal - ' + r.pesan))"></li>
+        <li :class="r.ok ? '' : 'font-medium'"
+            x-text="r.seri + ': ' + (r.ok ? (r.baru + ' tanggal baru, data terakhir ' + r.terakhir + (r.pesan ? ' (' + r.pesan + ')' : '')) : ('gagal, ' + r.pesan))"></li>
       </template>
     </ul>
     <a href="/" class="mt-2 inline-block font-medium underline">Lihat status EWS terbaru</a>
@@ -86,9 +89,10 @@
 
   <!-- ================= Unggah CSV ================= -->
   <div class="card p-5 xl:col-span-2">
-    <h2 class="font-semibold text-slate-900">Unggah CSV Investing.com</h2>
+    <h2 class="font-semibold text-slate-900">Cadangan: unggah CSV Investing.com</h2>
     <p class="mt-1 text-xs text-slate-500">
-      Belum ada API IHSG gratis yang resmi, sehingga IHSG diperbarui dengan berkas CSV. Di Investing.com buka
+      IHSG kini diambil otomatis dari EODHD (kunci EODHD_API_KEY di .env). Unggah CSV dipakai bila riwayat
+      pembaruan menunjukkan IHSG gagal, misalnya kuota harian habis. Di Investing.com buka
       <i>Jakarta Stock Exchange Composite Index</i>, masuk ke tab <i>Historical Data</i>, pilih rentang beberapa minggu terakhir, lalu <i>Download</i>.
       Tanggal yang sudah ada tidak digandakan.
     </p>

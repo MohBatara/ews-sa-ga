@@ -58,7 +58,7 @@ uvicorn app.main:app</pre>
   <h2 class="text-lg font-semibold">3. Alur kerja program</h2>
   <ol class="mt-2 list-decimal space-y-1 pl-5 text-slate-700">
     <li><code>src/fetch_data.py</code>: ambil data VIX, indeks dolar AS, yield AS 10 tahun, dan Brent dari FRED API.
-        Kurs USD/IDR dan IHSG dari berkas CSV Investing.com.</li>
+        Riwayat awal kurs USD/IDR dan IHSG dari berkas CSV Investing.com; pembaruan harian lewat <code>src/update_data.py</code>.</li>
     <li><code>src/prepare_data.py</code>: hitung 16 fitur &times; 2 lag (0 dan 5 hari) = 32 kandidat, indeks tekanan pasar, dan target.</li>
     <li><code>src/model.py</code>: regresi logistik (Newton-Raphson), fungsi tujuan BIC, AUC, ambang alarm.</li>
     <li><code>src/sa.py</code> dan <code>src/ga.py</code>: algoritma SA dan GA.</li>
@@ -109,13 +109,16 @@ uvicorn app.main:app</pre>
 <section id="data" class="mt-8">
   <h2 class="text-lg font-semibold">6. Memperbarui data</h2>
   <p class="mt-2 text-slate-700">
-    Buka menu <b>Pembaruan Data</b>. Data FRED (VIX, yield AS, indeks dolar AS, Brent) dan kurs USD/IDR
-    (Bank Indonesia, lewat Frankfurter API) diperbarui otomatis setiap hari kerja pukul 17.30 WIB selama server menyala,
-    atau kapan saja dengan tombol <b>Perbarui dari API</b>. IHSG diperbarui dengan mengunggah berkas CSV dari Investing.com
+    Buka menu <b>Pembaruan Data</b>. Data FRED (VIX, yield AS, indeks dolar AS, Brent), kurs USD/IDR
+    (Bank Indonesia, lewat Frankfurter API), dan IHSG (EODHD API, kunci <code>EODHD_API_KEY</code> di <code>.env</code>) diperbarui otomatis setiap hari kerja pukul 17.30 WIB
+    selama server menyala, atau kapan saja dengan tombol <b>Perbarui dari API</b>. Sebelum disimpan, data IHSG dari API
+    dicocokkan dengan data lama pada tanggal yang sama; bila selisihnya lebih dari 0,2%, data tidak disimpan.
+    Bila EODHD gagal, program mencoba Yahoo Finance; bila keduanya gagal, unggah berkas CSV dari Investing.com sebagai cadangan
     (tab Historical Data, lalu Download). Status EWS mengikuti hari bursa IHSG terakhir, jadi tanpa data IHSG baru tidak ada hari baru.
   </p>
   <p class="mt-2 text-slate-700">Cara lain dari Terminal:</p>
 <pre class="mt-3 overflow-x-auto rounded bg-slate-900 p-4 text-sm text-slate-100">python src/update_data.py
+python src/update_data.py --cek-ihsg
 python src/update_data.py --ihsg ~/Downloads/Jakarta_Stock_Exchange_Composite_Index_Historical_Data.csv</pre>
   <p class="mt-3 text-slate-700">
     Model (indikator terpilih dan koefisien) tidak diestimasi ulang. Untuk mengulang eksperimen SA/GA, jalankan
