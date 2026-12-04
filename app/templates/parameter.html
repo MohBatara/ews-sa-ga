@@ -1,67 +1,86 @@
 {% extends "base.html" %}
 {% block title %}Parameter & Skenario - Dashboard SA & GA{% endblock %}
+{% import "_ui.html" as ui %}
 {% block crumb %}Laboratorium Model / <b class="text-slate-700">Parameter &amp; Skenario</b>{% endblock %}
 
+{% block judul %}Parameter dan Skenario{% endblock %}
+{% block sub %}Pengaruh parameter, ukuran masalah, dan anggaran evaluasi terhadap SA dan GA (tahap 7 dan 8).{% endblock %}
+
 {% block content %}
-<h1 class="text-2xl font-semibold">Analisis Parameter dan Skenario</h1>
-<p class="mt-2 max-w-3xl text-slate-600">
-  Hasil tahap 7 dan 8 yang dibaca dari folder <code>results/</code>. Batang = tingkat keberhasilan mencapai BIC*;
-  garis = rata-rata evaluasi sampai solusi terbaik (makin rendah makin efisien).
-</p>
+{% macro angka(v, d=1) -%}
+{{ ("{:,.%df}" % d).format(v).replace(",", "X").replace(".", ",").replace("X", ".") }}
+{%- endmacro %}
+{% set LABEL = {"SA|alpha": "Laju pendinginan &alpha;", "SA|L": "Iterasi per suhu L", "SA|init": "Solusi awal",
+                "GA|pop_size": "Ukuran populasi N", "GA|pm": "Peluang mutasi p<sub>m</sub>", "GA|crossover": "Jenis pindah silang"} %}
 
 <!-- ================= 1. Variasi parameter ================= -->
-<h2 class="mt-8 text-lg font-semibold">1. Pengaruh variasi parameter (satu parameter diubah, lainnya bawaan)</h2>
+<div class="flex flex-wrap items-end justify-between gap-3">
+  <div class="flex items-center gap-3">
+    <span class="kpi-ikon w-biru">{{ ui.icon("sliders", "h-[17px] w-[17px]") }}</span>
+    <div><h2 class="judul-kartu !text-[1.05rem]">Pengaruh variasi parameter</h2>
+         <p class="sub-kartu">Satu parameter diubah, lainnya bawaan. Batang = keberhasilan mencapai BIC*, angka di bawah = rata-rata evaluasi sampai terbaik</p></div>
+  </div>
+  <div class="flex gap-1.5">{{ ui.pil("SA", "biru") }}{{ ui.pil("GA", "hijau") }}</div>
+</div>
 {% if data.param_summary %}
-  <div class="mt-4 grid grid-cols-1 gap-6 lg:grid-cols-2 2xl:grid-cols-3">
-    {% for i in range(6) %}
-      <div class="rounded-lg bg-white p-4 shadow-sm"><div id="param{{ i }}" style="height: 280px"></div></div>
+  {% set kunci = [] %}
+  {% for r in data.param_summary %}{% set kk = r.algo ~ "|" ~ r.param %}{% if kk not in kunci %}{% set _ = kunci.append(kk) %}{% endif %}{% endfor %}
+  <div class="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2 2xl:grid-cols-3">
+    {% for kk in kunci %}
+      <div class="card p-5">
+        <div class="kepala-kartu !mb-2">
+          <h3 class="judul-kartu">{{ LABEL.get(kk, kk)|safe }}</h3>
+          {{ ui.pil(kk.split("|")[0], "biru" if kk.startswith("SA") else "hijau") }}
+        </div>
+        <div id="param{{ loop.index0 }}" data-kunci="{{ kk }}" style="height: 250px"></div>
+      </div>
     {% endfor %}
   </div>
 {% else %}
-  <p class="mt-3 text-slate-500">Belum ada. Jalankan <code>python src/param_analysis.py</code>.</p>
+  <div class="card mt-4 p-8 text-center text-slate-500">Belum ada. Jalankan <code>python src/param_analysis.py</code>.</div>
 {% endif %}
 
 <!-- ================= 2. Skenario simulasi ================= -->
-<h2 class="mt-10 text-lg font-semibold">2. Skenario data simulasi (6 variabel benar diketahui) dan ukuran masalah</h2>
-{% if data.scenario_sim_summary %}
-  <div class="mt-4 overflow-x-auto rounded-lg bg-white p-5 shadow-sm">
-    <table class="w-full text-sm">
-      <thead class="border-b text-left text-slate-500">
-        <tr><th class="py-2">k (ruang pencarian)</th><th>Metode</th>
-            <th class="text-right">BIC ditemukan &minus; BIC benar</th><th class="text-right">Benar terpilih (dari 6)</th>
-            <th class="text-right">Palsu terpilih</th><th class="text-right">Model persis benar</th>
-            <th class="text-right">Keberhasilan pencarian</th><th class="text-right">Evaluasi s.d. terbaik</th></tr>
-      </thead>
-      <tbody class="divide-y">
-        {% for r in data.scenario_sim_summary %}
-          <tr>
-            <td class="py-2">{{ r.k }} (2<sup>{{ r.k }}</sup>)</td>
-            <td class="{{ 'text-blue-700' if r.algo == 'SA' else 'text-sky-700' }} font-medium">{{ r.algo }}</td>
-            <td class="text-right">{{ "%.2f"|format(r.rata_selisih_vs_benar) }}</td>
-            <td class="text-right">{{ "%.1f"|format(r.benar_terpilih) }}</td>
-            <td class="text-right">{{ "%.1f"|format(r.palsu_terpilih) }}</td>
-            <td class="text-right">{{ "%.0f"|format(r.tepat_sama * 100) }}%</td>
-            <td class="text-right">{{ "%.0f"|format(r.keberhasilan * 100) }}%</td>
-            <td class="text-right">{{ "%.0f"|format(r.eval_ke_terbaik) }}</td>
-          </tr>
-        {% endfor %}
-      </tbody>
-    </table>
-    <p class="mt-3 text-xs text-slate-500">
-      Selisih &le; 0 berarti pencarian berhasil: model yang ditemukan sebaik atau lebih baik (menurut BIC) daripada model benar.
-      Bila modelnya tetap tidak persis sama, penyebabnya kriteria BIC dan ukuran data, bukan algoritma pencarian.
-    </p>
-  </div>
-{% else %}
-  <p class="mt-3 text-slate-500">Belum ada. Jalankan <code>python src/scenarios.py</code>.</p>
-{% endif %}
+<div class="card mt-6 p-5">
+  {{ ui.judul("Skenario data simulasi", "target", "ungu", "6 variabel benar diketahui; ruang pencarian 2<sup>20</sup> dan 2<sup>40</sup>",
+              bantu="Selisih BIC kurang dari atau sama dengan 0 berarti pencarian berhasil: model yang ditemukan sebaik atau lebih baik daripada model benar. Bila modelnya tetap tidak persis sama, penyebabnya kriteria BIC dan ukuran data, bukan algoritma.") }}
+  {% if data.scenario_sim_summary %}
+    <div class="overflow-x-auto">
+      <table class="tabel">
+        <thead><tr><th>Ruang pencarian</th><th>Metode</th><th class="n">BIC ditemukan &minus; benar</th><th class="n">Benar terpilih</th>
+                   <th class="n">Palsu terpilih</th><th>Model persis benar</th><th class="n">Keberhasilan</th><th class="n">Evaluasi sampai terbaik</th></tr></thead>
+        <tbody>
+          {% for r in data.scenario_sim_summary %}
+            <tr>
+              <td class="utama">k = {{ r.k }} <span class="text-slate-400">(2<sup>{{ r.k }}</sup>)</span></td>
+              <td>{{ ui.pil(r.algo, "biru" if r.algo == "SA" else "hijau") }}</td>
+              <td class="n">{{ angka(r.rata_selisih_vs_benar, 2) }}</td>
+              <td class="n">{{ angka(r.benar_terpilih, 1) }} <span class="text-slate-400">/ 6</span></td>
+              <td class="n">{{ angka(r.palsu_terpilih, 1) }}</td>
+              <td class="whitespace-nowrap">{{ ui.batang(r.tepat_sama, "ungu") }}<span class="ml-2">{{ angka(r.tepat_sama * 100, 0) }}%</span></td>
+              <td class="n">{{ angka(r.keberhasilan * 100, 0) }}%</td>
+              <td class="n font-medium text-slate-900">{{ angka(r.eval_ke_terbaik, 0) }}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <p class="text-slate-500">Belum ada. Jalankan <code>python src/scenarios.py</code>.</p>
+  {% endif %}
+</div>
 
 <!-- ================= 3. Skenario anggaran ================= -->
-<h2 class="mt-10 text-lg font-semibold">3. Skenario anggaran evaluasi (data EWS asli)</h2>
 {% if data.scenario_budget_summary %}
-  <div class="mt-4 grid grid-cols-1 gap-6 lg:grid-cols-2">
-    <div class="rounded-lg bg-white p-4 shadow-sm"><div id="budgetSuccess" style="height: 300px"></div></div>
-    <div class="rounded-lg bg-white p-4 shadow-sm"><div id="budgetBic" style="height: 300px"></div></div>
+  <div class="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2">
+    <div class="card p-5">
+      {{ ui.judul("Keberhasilan menurut anggaran", "perisai", "hijau", "Data EWS asli, persentase run yang mencapai BIC*") }}
+      <div id="budgetSuccess" style="height: 280px"></div>
+    </div>
+    <div class="card p-5">
+      {{ ui.judul("Rata-rata BIC akhir menurut anggaran", "chart", "biru", "Makin rendah makin baik") }}
+      <div id="budgetBic" style="height: 280px"></div>
+    </div>
   </div>
 {% endif %}
 {% endblock %}
@@ -70,36 +89,28 @@
 <script>
 const DATA = {{ data | tojson }};
 const COLORS = { SA: "#2563eb", GA: "#1f8a55" };
-const LABELS = {   // judul grafik untuk tiap parameter
-  "SA|alpha": "SA: laju pendinginan α", "SA|L": "SA: iterasi per suhu L", "SA|init": "SA: solusi awal",
-  "GA|pop_size": "GA: ukuran populasi N", "GA|pm": "GA: peluang mutasi pₘ", "GA|crossover": "GA: jenis pindah silang",
-};
 
-// 1. Satu grafik per parameter: batang keberhasilan + garis evaluasi s.d. terbaik
+// 1. Satu grafik per parameter: batang keberhasilan. Rata-rata evaluasi sampai terbaik ditulis di bawah
+//    tiap batang (bukan sumbu Y kedua), karena dua skala dalam satu grafik mudah menyesatkan.
 const groups = {};
 for (const r of DATA.param_summary) (groups[r.algo + "|" + r.param] ||= []).push(r);
-Object.entries(groups).forEach(([key, rows], i) => {
-  const el = document.getElementById("param" + i);
-  if (!el) return;
-  const algo = key.split("|")[0];
+document.querySelectorAll("[data-kunci]").forEach(el => {
+  const rows = groups[el.dataset.kunci] || [];
+  const algo = el.dataset.kunci.split("|")[0];
   echarts.init(el).setOption({
-    title: { text: LABELS[key] || key, left: "center", textStyle: { fontSize: 14 } },
-    tooltip: { trigger: "axis", formatter: ps => {
+    tooltip: { trigger: "axis", axisPointer: { type: "shadow" }, formatter: ps => {
       const r = rows[ps[0].dataIndex];
-      return `<b>${r.value}</b><br>keberhasilan ${(r.keberhasilan * 100).toFixed(0)}%<br>` +
-             `rata BIC ${r.rata_bic.toFixed(2)} (SB ${r.sd_bic.toFixed(2)})<br>` +
-             `eval s.d. terbaik ${r.eval_ke_terbaik.toFixed(0)}<br>eval terpakai ${r.eval_terpakai.toFixed(0)}`; } },
-    grid: { left: 50, right: 55, top: 40, bottom: 30 },
-    xAxis: { type: "category", data: rows.map(r => r.value) },
-    yAxis: [
-      { type: "value", min: 0, max: 1, axisLabel: { formatter: v => v * 100 + "%" } },
-      { type: "value", name: "evaluasi", splitLine: { show: false } },
-    ],
-    series: [
-      { type: "bar", data: rows.map(r => r.keberhasilan), color: COLORS[algo], barWidth: "45%",
-        label: { show: true, position: "top", formatter: p => (p.value * 100).toFixed(0) + "%" } },
-      { type: "line", yAxisIndex: 1, data: rows.map(r => r.eval_ke_terbaik), color: "#f59e0b", symbolSize: 7 },
-    ],
+      return `<b>${r.value}</b><br>keberhasilan ${fmt(r.keberhasilan * 100, 0)}%<br>` +
+             `rata BIC ${fmt(r.rata_bic, 2)} (SB ${fmt(r.sd_bic, 2)})<br>` +
+             `evaluasi sampai terbaik ${fmt(r.eval_ke_terbaik, 0)}<br>evaluasi terpakai ${fmt(r.eval_terpakai, 0)}`; } },
+    grid: { left: 44, right: 8, top: 24, bottom: 44 },
+    xAxis: { type: "category", data: rows.map(r => String(r.value)),
+             axisLabel: { interval: 0, lineHeight: 16, formatter: (v, i) => `{a|${v}}\n{b|${fmt(rows[i].eval_ke_terbaik, 0)} eval}`,
+                          rich: { a: { color: "#3f3f46", fontSize: 12, fontWeight: 600 }, b: { color: "#a1a1aa", fontSize: 11 } } } },
+    yAxis: { type: "value", min: 0, max: 1, interval: 0.25, axisLabel: { formatter: v => Math.round(v * 100) + "%" } },
+    series: [{ type: "bar", data: rows.map(r => r.keberhasilan), color: COLORS[algo], barMaxWidth: 46,
+               itemStyle: { borderRadius: [7, 7, 0, 0] }, showBackground: true, backgroundStyle: { color: "#f6f6f7", borderRadius: [7, 7, 0, 0] },
+               label: { show: true, position: "top", color: "#3f3f46", fontWeight: 600, formatter: p => Math.round(p.value * 100) + "%" } }],
   });
 });
 
@@ -109,15 +120,14 @@ if (B.length) {
   const budgets = [...new Set(B.map(r => r.budget))].sort((a, b) => a - b);
   const pick = (algo, f) => budgets.map(b => f(B.find(r => r.algo === algo && r.budget === b)));
   const common = (title) => ({
-    title: { text: title, left: "center", textStyle: { fontSize: 14 } },
-    tooltip: { trigger: "axis" }, legend: { bottom: 0 },
-    grid: { left: 60, right: 20, top: 40, bottom: 55 },
+    tooltip: { trigger: "axis" }, legend: {},
+    grid: { left: 56, right: 16, top: 30, bottom: 44 },
     xAxis: { type: "category", data: budgets.map(b => b.toLocaleString("id-ID")), name: "anggaran", nameLocation: "middle", nameGap: 26 },
   });
   echarts.init(document.getElementById("budgetSuccess")).setOption({
     ...common("Tingkat keberhasilan menurut anggaran"),
     yAxis: { type: "value", min: 0, max: 1, axisLabel: { formatter: v => v * 100 + "%" } },
-    series: ["SA", "GA"].map(a => ({ name: a, type: "bar", color: COLORS[a], data: pick(a, r => r.keberhasilan),
+    series: ["SA", "GA"].map(a => ({ name: a, type: "bar", color: COLORS[a], barWidth: 28, barGap: "20%", itemStyle: { borderRadius: [6, 6, 0, 0] }, data: pick(a, r => r.keberhasilan),
       label: { show: true, position: "top", formatter: p => (p.value * 100).toFixed(0) + "%" } })),
   });
   echarts.init(document.getElementById("budgetBic")).setOption({
@@ -128,7 +138,5 @@ if (B.length) {
   });
 }
 
-window.addEventListener("resize", () => document.querySelectorAll("[_echarts_instance_]")
-  .forEach(el => echarts.getInstanceByDom(el).resize()));
 </script>
 {% endblock %}

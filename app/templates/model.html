@@ -1,445 +1,389 @@
 {% extends "base.html" %}
+{% import "_ui.html" as ui %}
 {% block title %}Model Peringatan{% endblock %}
 {% macro angka(v, d=1) -%}
 {{ ("{:,.%df}" % d).format(v).replace(",", "X").replace(".", ",").replace("X", ".") }}
 {%- endmacro %}
 {% macro persen(v, d=1) -%}{{ angka(v * 100, d) }}%{%- endmacro %}
+{% macro nilai_p(p) -%}{{ "<0,001" if p < 0.001 else angka(p, 3) }}{%- endmacro %}
 {% macro tanggal(t) -%}
 {% set b = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"] %}
 {%- set x = t.split("-") -%}{{ x[2]|int }} {{ b[x[1]|int - 1] }} {{ x[0] }}
 {%- endmacro %}
-{% block crumb %}Laboratorium Model / <b class="text-slate-700">Model Peringatan</b>{% endblock %}
+
+{% block judul %}Model Peringatan{% endblock %}
+{% block sub %}Regresi logistik peluang tekanan pasar {{ ews.horizon }} hari bursa ke depan, dengan {{ ews.coefs|length }} dari {{ k }} indikator dipilih SA dan GA.{% endblock %}
 
 {% block content %}
 {% set m = ews.metrics.terpilih %}
 {% set f = ews.metrics.penuh %}
-<h1 class="text-2xl font-semibold tracking-tight text-slate-900">Model Peringatan</h1>
-<p class="mt-1 max-w-3xl text-slate-500">
-  Regresi logistik untuk peluang tekanan pasar dalam {{ ews.horizon }} hari bursa ke depan. Dari {{ k }} kandidat indikator,
-  Simulated Annealing dan Genetic Algorithm memilih kombinasi dengan BIC terkecil.
-</p>
-
-<!-- Masalah seleksi variabel -->
-<div class="mt-6 grid grid-cols-2 gap-4 xl:grid-cols-4">
-  <div class="card p-5"><div class="label">Kandidat indikator</div>
-    <div class="mt-1 text-3xl font-semibold text-slate-900">{{ k }}</div>
-    <div class="text-xs text-slate-500">16 indikator &times; lag 0 dan 5 hari</div></div>
-  <div class="card p-5"><div class="label">Ruang pencarian 2<sup>{{ k }}</sup></div>
-    <div class="mt-1 text-3xl font-semibold text-slate-900">{{ "{:,}".format(n_models).replace(",", ".") }}</div>
-    <div class="text-xs text-slate-500">kemungkinan model</div></div>
-  <div class="card p-5"><div class="label">Data latih / uji</div>
-    <div class="mt-1 text-3xl font-semibold text-slate-900">{{ n_train }} / {{ n_test }}</div>
-    <div class="text-xs text-slate-500">hari bursa, latih 2006 sampai 2019 dan uji 2020 sampai sekarang; target=1 {{ "%.1f"|format(rate_train * 100) }}%</div></div>
-  <div class="card p-5"><div class="label">BIC</div>
-    <div class="mt-1 text-3xl font-semibold text-slate-900">{{ "%.2f"|format(best.bic) if best else "-" }}</div>
-    <div class="text-xs text-slate-500">model terpilih; model penuh {{ "%.2f"|format(bic_full) }}, model kosong {{ "%.2f"|format(bic_empty) }}</div></div>
-</div>
-
-<!-- ALUR-SELEKSI: bagaimana indikator EWS dipilih -->
-<section class="card mt-6 p-6">
-  <h2 class="text-lg font-semibold text-slate-900">Bagaimana indikator EWS dipilih</h2>
-  <p class="mt-1 max-w-3xl text-sm text-slate-500">
-    Seleksi variabel dilakukan sekali pada tahap eksperimen. Model EWS di situs publik memakai hasil akhirnya.
-  </p>
-  <ol class="mt-5 grid grid-cols-1 gap-3 md:grid-cols-5">
-    {% for no, judul, isi, berkas in [
-      ("1", "Kandidat", "16 indikator pasar &times; nilai hari ini dan 5 hari bursa lalu = <b>32 kandidat</b>, sehingga ada 2<sup>32</sup> &asymp; 4,3 miliar kombinasi.", "prepare_data.py"),
-      ("2", "Penilaian", "Setiap kombinasi dinilai: estimasi logit di data 2006 sampai 2019, lalu hitung <b>BIC</b>. Pas dengan data tetapi tidak berlebihan variabel = BIC kecil.", "model.py"),
-      ("3", "Pencarian", "<b>Simulated Annealing</b> dan <b>Genetic Algorithm</b> mencari kombinasi dengan BIC terkecil tanpa mencoba semuanya.", "sa.py, ga.py"),
-      ("4", "Replikasi", "Masing-masing dijalankan <b>30 kali</b> dengan anggaran evaluasi yang sama. Kombinasi dengan BIC terkecil dari semua run dipilih.", "compare.py"),
-      ("5", "Dipakai EWS", "Logit diestimasi ulang dengan indikator terpilih, lalu menghasilkan <b>peluang tekanan harian</b> dan status alarm.", "ews_service.py"),
-    ] %}
-      <li class="relative rounded-xl bg-slate-50 p-4">
-        <div class="flex items-center gap-2">
-          <span class="flex h-7 w-7 items-center justify-center rounded-full bg-sky-100 text-xs font-bold text-sky-700">{{ no }}</span>
-          <span class="font-semibold text-slate-900">{{ judul }}</span>
-        </div>
-        <p class="mt-2 text-sm leading-relaxed text-slate-600">{{ isi|safe }}</p>
-        <code class="mt-2 inline-block rounded bg-white px-1.5 py-0.5 text-[11px] text-slate-500 ring-1 ring-slate-200">{{ berkas }}</code>
-        {% if not loop.last %}<span class="absolute -right-2.5 top-1/2 hidden -translate-y-1/2 text-slate-300 md:block">&#9654;</span>{% endif %}
-      </li>
-    {% endfor %}
-  </ol>
-
-  <div class="mt-6">
-    <div class="text-sm font-medium text-slate-700">
-      Hasil seleksi: {{ ews.coefs|length }} dari {{ k }} kandidat
-      {% if best %}<span class="font-normal text-slate-500">dengan BIC {{ "%.2f"|format(best.bic) }}, dicapai {{ "%.0f"|format(best.success_rate * 100) }}% dari {{ best.n_runs }} run SA &amp; GA</span>{% endif %}
-    </div>
-    <div class="mt-3 flex flex-wrap gap-2">
-      {% for c in ews.coefs|sort(attribute="variabel") %}
-        <span title="{{ c.variabel }}" class="rounded-lg bg-sky-50 px-2.5 py-1 text-xs text-sky-800 ring-1 ring-sky-200">{{ c.label }}</span>
-      {% endfor %}
-    </div>
-  </div>
-</section>
-
-<div class="mt-6 grid grid-cols-1 gap-6 xl:grid-cols-5">
-  <!-- Kinerja -->
-  <div class="card p-5 xl:col-span-2">
-    <h2 class="font-semibold text-slate-900">Kinerja di data uji (2020 sampai sekarang)</h2>
-    <table class="mt-3 w-full text-sm">
-      <thead class="border-b text-left text-xs uppercase tracking-wide text-slate-500">
-        <tr><th class="py-2">Ukuran</th><th class="text-right">Terpilih</th><th class="text-right">Penuh</th></tr>
-      </thead>
-      <tbody class="divide-y divide-slate-100">
-        <tr><td class="py-2">Jumlah indikator</td><td class="text-right font-medium">{{ m.n_vars|int }}</td><td class="text-right">{{ f.n_vars|int }}</td></tr>
-        <tr><td class="py-2">AUC latih</td><td class="text-right font-medium">{{ "%.3f"|format(m.auc_train) }}</td><td class="text-right">{{ "%.3f"|format(f.auc_train) }}</td></tr>
-        <tr><td class="py-2">AUC uji</td><td class="text-right font-medium">{{ "%.3f"|format(m.auc_test) }}</td><td class="text-right">{{ "%.3f"|format(f.auc_test) }}</td></tr>
-        <tr><td class="py-2">Ambang alarm</td><td class="text-right font-medium">{{ "%.3f"|format(m.cutoff) }}</td><td class="text-right">{{ "%.3f"|format(f.cutoff) }}</td></tr>
-        <tr><td class="py-2">Sensitivitas</td><td class="text-right font-medium">{{ "%.1f"|format(m.sensitivitas * 100) }}%</td><td class="text-right">{{ "%.1f"|format(f.sensitivitas * 100) }}%</td></tr>
-        <tr><td class="py-2">Spesifisitas</td><td class="text-right font-medium">{{ "%.1f"|format(m.spesifisitas * 100) }}%</td><td class="text-right">{{ "%.1f"|format(f.spesifisitas * 100) }}%</td></tr>
-        <tr><td class="py-2">Presisi</td><td class="text-right font-medium">{{ "%.1f"|format(m.presisi * 100) }}%</td><td class="text-right">{{ "%.1f"|format(f.presisi * 100) }}%</td></tr>
-      </tbody>
-    </table>
-    <p class="mt-3 text-xs text-slate-500">
-      Ambang alarm dipilih di data latih dengan meminimumkan 0,5 &times; proporsi tekanan terlewat + 0,5 &times; proporsi alarm palsu.
-    </p>
-  </div>
-
-  <!-- Koefisien -->
-  <div class="card p-5 xl:col-span-3">
-    <h2 class="font-semibold text-slate-900">Koefisien model terpilih</h2>
-    <p class="text-xs text-slate-500">Pada indikator terstandardisasi. Merah = menaikkan peluang tekanan, biru = menurunkan.</p>
-    <div id="coef" style="height: {{ 40 + ews.coefs|length * 24 }}px"></div>
-  </div>
-</div>
-
 {% if ev %}
-{% set NAMA = {"terpilih": "Model terpilih (SA/GA)", "penuh": "Model penuh, 32 variabel", "itp": "ITP hari ini saja", "persistensi": "Persistensi 10 hari"} %}
-{% set S = {} %}{% for r in ev.semua %}{% set _ = S.update({r.kunci: r}) %}{% endfor %}
-{% set T = {} %}{% for r in ev.hari_tenang.baris %}{% set _ = T.update({r.kunci: r}) %}{% endfor %}
-{% set RE = ev.ringkas_episode %}
-<!-- ================= Evaluasi peringatan dini ================= -->
-<section id="evaluasi" class="mt-8">
-  <h2 class="text-lg font-semibold text-slate-900">Evaluasi peringatan dini</h2>
-  <p class="mt-1 max-w-4xl text-sm leading-relaxed text-slate-600">
-    Tekanan pasar cenderung berlanjut beberapa hari, sehingga angka harian bisa tampak bagus hanya karena tekanan
-    yang sedang berlangsung mudah ditebak. Karena itu model dinilai di tiga tingkat dan dibandingkan dengan dua pembanding
-    sederhana: <b>ITP hari ini saja</b> (regresi logistik satu variabel) dan <b>persistensi</b> (alarm bila ada hari tekanan
-    dalam 10 hari bursa terakhir). Data uji {{ tanggal(ev.periode_uji[0]) }} sampai {{ tanggal(ev.periode_uji[1]) }},
-    {{ angka(ev.n_uji, 0) }} hari bursa.
-  </p>
+  {% set S = {} %}{% for r in ev.semua %}{% set _ = S.update({r.kunci: r}) %}{% endfor %}
+  {% set T = {} %}{% for r in ev.hari_tenang.baris %}{% set _ = T.update({r.kunci: r}) %}{% endfor %}
+  {% set RE = ev.ringkas_episode %}
+{% endif %}
 
-  <!-- Ringkasan -->
-  <div class="mt-4 grid grid-cols-2 gap-4 xl:grid-cols-4">
-    <div class="card p-5">
-      <div class="text-sm text-slate-500">AUC, semua hari uji</div>
-      <div class="mt-1 text-3xl font-semibold text-slate-900">{{ angka(S.terpilih.auc_uji, 3) }}</div>
-      <div class="mt-1 text-sm text-slate-500">ITP saja {{ angka(S.itp.auc_uji, 3) }}, persistensi {{ angka(S.persistensi.auc_uji, 3) }}</div>
-    </div>
-    <div class="card p-5">
-      <div class="text-sm text-slate-500">AUC, hari tenang saja</div>
-      <div class="mt-1 text-3xl font-semibold text-slate-900">{{ angka(T.terpilih.auc, 3) }}</div>
-      <div class="mt-1 text-sm text-slate-500">ITP saja {{ angka(T.itp.auc, 3) }}</div>
-    </div>
-    <div class="card p-5">
-      <div class="text-sm text-slate-500">Episode didahului alarm</div>
-      <div class="mt-1 text-3xl font-semibold text-slate-900">{{ RE.terpilih.terdeteksi }} <span class="text-base font-normal text-slate-500">dari {{ ev.episode|length }}</span></div>
-      <div class="mt-1 text-sm text-slate-500">median tenggang {{ angka(RE.terpilih.median_tenggang, 0) }} hari bursa</div>
-    </div>
-    <div class="card p-5">
-      <div class="text-sm text-slate-500">Periode alarm yang diikuti tekanan</div>
-      <div class="mt-1 text-3xl font-semibold text-slate-900">{{ ev.alarm.diikuti }} <span class="text-base font-normal text-slate-500">dari {{ ev.alarm.periode }}</span></div>
-      <div class="mt-1 text-sm text-slate-500">Waspada pada {{ persen(ev.alarm.porsi_hari, 0) }} hari uji</div>
-    </div>
+{% set TABS = [{"id": "ringkasan", "nama": "Ringkasan model"}] %}
+{% if ev %}{% set _ = TABS.append({"id": "evaluasi", "nama": "Evaluasi peringatan"}) %}{% endif %}
+{% if uji %}{% set _ = TABS.extend([{"id": "uji", "nama": "Uji statistik"}, {"id": "stabil", "nama": "Kestabilan seleksi"}]) %}{% endif %}
+<div x-data='tabHalaman({{ TABS|tojson }})' x-init="mulai()">
+
+<!-- ================= Angka utama ================= -->
+<div class="grid grid-cols-2 gap-4 xl:grid-cols-4">
+  {% if ev %}
+    {% set beda = S.terpilih.auc_uji - S.itp.auc_uji %}
+    {{ ui.kpi("target", "hijau", "AUC data uji", angka(S.terpilih.auc_uji, 3),
+              sub="ITP saja " ~ angka(S.itp.auc_uji, 3) ~ ", persistensi " ~ angka(S.persistensi.auc_uji, 3),
+              lencana=("+" if beda > 0 else "") ~ angka(beda, 3), warna_lencana="hijau" if beda > 0 else "merah",
+              bantu="Kemampuan membedakan hari yang diikuti tekanan dari yang tidak, 2020 sampai sekarang. 0,5 = tebakan acak, 1 = sempurna.") }}
+    {{ ui.kpi("perisai", "biru", "AUC hari tenang", angka(T.terpilih.auc, 3),
+              sub="ITP saja " ~ angka(T.itp.auc, 3) ~ ", " ~ angka(ev.hari_tenang.n, 0) ~ " hari",
+              lencana="+" ~ angka(T.terpilih.auc - T.itp.auc, 3), warna_lencana="biru",
+              bantu="Hanya hari tanpa tekanan dalam 10 hari terakhir. Di sinilah peringatan dini benar-benar diuji.") }}
+    {{ ui.kpi("bendera", "ungu", "Episode didahului alarm", RE.terpilih.terdeteksi ~ "<small> / " ~ ev.episode|length ~ "</small>",
+              sub="median tenggang " ~ angka(RE.terpilih.median_tenggang, 0) ~ " hari bursa",
+              bantu="Awal episode = hari tekanan pertama setelah 10 hari bursa tanpa tekanan.") }}
+  {% endif %}
+  {{ ui.kpi("lapis", "kuning", "Indikator terpilih", ews.coefs|length ~ "<small> / " ~ k ~ "</small>",
+            sub="BIC " ~ (angka(best.bic, 2) if best else "-") ~ ", dari 4,3 miliar kombinasi",
+            bantu="Dari " ~ "{:,}".format(n_models).replace(",", ".") ~ " kemungkinan kombinasi. BIC model penuh " ~ angka(bic_full, 2) ~ ", model kosong " ~ angka(bic_empty, 2) ~ ".") }}
+</div>
+
+<!-- ================= Tab ================= -->
+<div class="mt-6 flex flex-wrap items-center justify-between gap-3">
+  <div class="tab-halaman" role="tablist">
+    <template x-for="t in daftar" :key="t.id">
+      <button type="button" role="tab" :aria-selected="tab === t.id" @click="pilih(t.id)" x-text="t.nama"></button>
+    </template>
+  </div>
+  <div class="text-[.8rem] text-slate-400">
+    Latih {{ angka(n_train, 0) }} hari (2006 sampai 2019), uji {{ angka(n_test, 0) }} hari (2020 sampai sekarang)
+  </div>
+</div>
+
+<!-- ================= 1. Ringkasan model ================= -->
+<section x-show="tab === 'ringkasan'" x-cloak class="mt-4 grid grid-cols-1 gap-4 xl:grid-cols-12">
+  <div class="card flex flex-col p-5 xl:col-span-7">
+    {% call ui.judul("Koefisien model terpilih", "sinyal", "hijau", "Indikator terstandardisasi, diurutkan dari pengaruh terbesar") %}
+      <div class="flex gap-1.5">{{ ui.pil("menaikkan peluang", "merah") }}{{ ui.pil("menurunkan", "biru") }}</div>
+    {% endcall %}
+    <div id="coef" class="min-h-0 flex-1" style="min-height: {{ 20 + ews.coefs|length * 30 }}px"></div>
   </div>
 
-  <div class="mt-4 grid grid-cols-1 gap-4 xl:grid-cols-5">
-    <!-- Tingkat 1 dan 2 -->
-    <div class="card p-5 xl:col-span-3">
-      <h3 class="font-semibold text-slate-900">Semua hari dan hari tenang</h3>
-      <p class="mt-1 text-sm text-slate-500">
-        Hari tenang = hari tanpa tekanan dalam 10 hari bursa terakhir ({{ angka(ev.hari_tenang.n, 0) }} hari,
-        {{ ev.hari_tenang.positif }} di antaranya diikuti tekanan, {{ persen(ev.hari_tenang.rasio) }}).
-        Di sinilah peringatan dini benar-benar diuji. Ambang alarm tiap model dipilih di data latih dengan cara yang sama.
-      </p>
-      <div class="mt-3 overflow-x-auto">
-        <table class="w-full text-sm">
-          <thead class="text-left">
-            <tr class="border-b border-slate-100">
-              <th class="py-2 pr-3">Model</th>
-              <th class="px-2 text-right" colspan="4">Semua hari uji ({{ persen(ev.rasio_uji) }} diikuti tekanan)</th>
-              <th class="pl-4 text-right" colspan="3">Hari tenang</th>
-            </tr>
-            <tr class="border-b border-slate-100">
-              <th class="py-2"></th>
-              <th class="px-2 text-right">AUC</th><th class="px-2 text-right">Sensitivitas</th>
-              <th class="px-2 text-right">Spesifisitas</th><th class="px-2 text-right">Presisi</th>
-              <th class="pl-4 text-right">AUC</th><th class="px-2 text-right">Sensitivitas</th><th class="pl-2 text-right">Presisi</th>
-            </tr>
-          </thead>
-          <tbody class="divide-y divide-slate-100">
-            {% for kunci in ["terpilih", "penuh", "itp", "persistensi"] %}
-              {% set r = S[kunci] %}
-              <tr class="{{ 'font-semibold text-slate-900' if kunci == 'terpilih' else '' }}">
-                <td class="py-2 pr-3">{{ NAMA[kunci] }}</td>
-                <td class="px-2 text-right">{{ angka(r.auc_uji, 3) }}</td>
-                <td class="px-2 text-right">{{ persen(r.sensitivitas) }}</td>
-                <td class="px-2 text-right">{{ persen(r.spesifisitas) }}</td>
-                <td class="px-2 text-right">{{ persen(r.presisi) }}</td>
-                {% if kunci in T %}
-                  <td class="pl-4 text-right">{{ angka(T[kunci].auc, 3) }}</td>
-                  <td class="px-2 text-right">{{ persen(T[kunci].sensitivitas) }}</td>
-                  <td class="pl-2 text-right">{{ persen(T[kunci].presisi) }}</td>
-                {% else %}
-                  <td class="pl-4 text-right text-slate-400" colspan="3">tidak berlaku</td>
-                {% endif %}
-              </tr>
-            {% endfor %}
-          </tbody>
-        </table>
-      </div>
-      <p class="mt-3 text-xs text-slate-500">
-        Persistensi selalu bernilai 0 di hari tenang menurut definisinya, sehingga tidak bisa dinilai di sana.
-      </p>
-    </div>
-
-    <!-- Kalibrasi -->
-    <div class="card p-5 xl:col-span-2">
-      <h3 class="font-semibold text-slate-900">Kalibrasi peluang</h3>
-      <p class="mt-1 text-sm text-slate-500">
-        Hari uji dibagi lima kelompok menurut peluang model. Titik di garis putus-putus berarti peluang sesuai kenyataan.
-        Skor Brier {{ angka(ev.brier, 3) }}, sedangkan tebakan rata-rata {{ angka(ev.brier_ref, 3) }}
-        ({{ persen(ev.brier_skill, 0) }} lebih baik).
-      </p>
-      <div id="chartKalibrasi" style="height: 250px"></div>
-    </div>
-  </div>
-
-  <!-- Tingkat 3: episode -->
-  <div class="card mt-4 p-5">
-    <h3 class="font-semibold text-slate-900">Episode tekanan di data uji</h3>
-    <p class="mt-1 text-sm text-slate-500">
-      Awal episode = hari tekanan pertama setelah sedikitnya 10 hari bursa tanpa tekanan. Tenggang = berapa hari bursa
-      sebelum hari itu alarm pertama menyala, dalam jendela 10 hari.
-    </p>
-    <div class="mt-3 overflow-x-auto">
-      <table class="w-full text-sm">
-        <thead class="text-left">
-          <tr class="border-b border-slate-100">
-            <th class="py-2 pr-3">Awal episode</th>
-            <th class="px-2">Model terpilih</th>
-            <th class="px-2">ITP hari ini saja</th>
-            <th class="pl-2 text-right">Peluang model sehari sebelumnya</th>
-          </tr>
-        </thead>
-        <tbody class="divide-y divide-slate-100">
-          {% for e in ev.episode %}
+  <div class="flex flex-col gap-4 xl:col-span-5">
+    <div class="card p-5">
+      {{ ui.judul("Kinerja di data uji", "target", "biru", "Model terpilih dibanding model penuh 32 variabel",
+                  bantu="Ambang alarm dipilih di data latih dengan meminimumkan 0,5 kali proporsi tekanan terlewat ditambah 0,5 kali proporsi alarm palsu.") }}
+      <table class="tabel">
+        <thead><tr><th>Ukuran</th><th class="n">Terpilih</th><th class="n">Penuh</th></tr></thead>
+        <tbody>
+          {% for label, a, b, jenis in [
+              ("Jumlah indikator", m.n_vars, f.n_vars, "bulat"), ("AUC latih", m.auc_train, f.auc_train, "auc"),
+              ("AUC uji", m.auc_test, f.auc_test, "auc"), ("Ambang alarm", m.cutoff, f.cutoff, "auc"),
+              ("Sensitivitas", m.sensitivitas, f.sensitivitas, "persen"), ("Spesifisitas", m.spesifisitas, f.spesifisitas, "persen"),
+              ("Presisi", m.presisi, f.presisi, "persen")] %}
             <tr>
-              <td class="py-2 pr-3 font-medium text-slate-800">{{ tanggal(e.awal) }}</td>
-              {% for n in ["terpilih", "itp"] %}
-                <td class="px-2">
-                  {% if e[n].terdeteksi %}
-                    <span class="rounded-full px-2.5 py-0.5 text-xs font-medium
-                                 {{ 'bg-sky-50 text-sky-800' if e[n].tenggang >= 5 else 'bg-amber-50 text-amber-800' }}">
-                      {{ e[n].tenggang }} hari sebelumnya</span>
-                  {% else %}
-                    <span class="rounded-full bg-red-50 px-2.5 py-0.5 text-xs font-medium text-red-700">terlewat</span>
-                  {% endif %}
-                </td>
+              <td class="utama">{{ label }}</td>
+              {% for v in [a, b] %}
+                <td class="n {{ 'font-semibold text-slate-900' if loop.first else 'text-slate-500' }}">
+                  {{ v|int if jenis == "bulat" else angka(v, 3) if jenis == "auc" else persen(v) }}</td>
               {% endfor %}
-              <td class="pl-2 text-right tabular-nums">{{ persen(e.p_sebelum) }}</td>
             </tr>
           {% endfor %}
         </tbody>
       </table>
     </div>
-    <p class="mt-3 text-sm text-slate-600">
-      Model terpilih menangkap {{ RE.terpilih.terdeteksi }} dari {{ ev.episode|length }} episode; {{ RE.terpilih.tenggang_5_lebih }}
-      di antaranya 5 hari bursa atau lebih sebelumnya, dan {{ RE.terpilih.tenggang_1 }} hanya sehari sebelumnya.
-      ITP saja menangkap {{ RE.itp.terdeteksi }} episode dengan median tenggang {{ angka(RE.itp.median_tenggang, 0) }} hari.
-    </p>
+
+    <div class="card p-5">
+      {{ ui.judul("Alur seleksi", "kode", "ungu", "Dilakukan sekali; situs publik memakai hasil akhirnya") }}
+      <ol class="space-y-1">
+        {% for warna, judul, isi, berkas in [
+          ("hijau", "Kandidat", "16 indikator &times; lag 0 dan 5 = 32 kandidat", "prepare_data.py"),
+          ("biru", "Penilaian", "Logit di data 2006 sampai 2019, dinilai dengan BIC", "model.py"),
+          ("ungu", "Pencarian", "SA dan GA mencari BIC terkecil", "sa.py, ga.py"),
+          ("kuning", "Replikasi", "30 run per metode, anggaran sama", "compare.py"),
+          ("teal", "Dipakai EWS", "Peluang tekanan harian dan status alarm", "ews_service.py")] %}
+          <li class="flex items-center gap-3 rounded-xl px-2 py-2 hover:bg-slate-50">
+            <span class="kpi-ikon w-{{ warna }} !h-7 !w-7 !rounded-lg text-[.78rem] font-bold">{{ loop.index }}</span>
+            <div class="min-w-0 flex-1">
+              <div class="text-[.86rem] font-medium text-slate-900">{{ judul }}</div>
+              <div class="truncate text-[.78rem] text-slate-500">{{ isi|safe }}</div>
+            </div>
+            <code class="hidden shrink-0 text-[.7rem] sm:inline">{{ berkas }}</code>
+          </li>
+        {% endfor %}
+      </ol>
+    </div>
+  </div>
+</section>
+
+{% if ev %}
+{% set NAMA = {"terpilih": "Model terpilih", "penuh": "Model penuh", "itp": "ITP hari ini saja", "persistensi": "Persistensi 10 hari"} %}
+<!-- ================= 2. Evaluasi peringatan dini ================= -->
+<section x-show="tab === 'evaluasi'" x-cloak class="mt-4 grid grid-cols-1 gap-4 xl:grid-cols-12">
+  <div class="card p-5 xl:col-span-7">
+    {{ ui.judul("Dibanding pembanding sederhana", "scale", "hijau",
+                persen(ev.rasio_uji) ~ " hari uji diikuti tekanan, " ~ persen(ev.hari_tenang.rasio) ~ " di hari tenang",
+                bantu="ITP saja = logit satu variabel indeks tekanan hari ini. Persistensi = alarm bila ada hari tekanan dalam 10 hari terakhir; di hari tenang nilainya selalu 0 sehingga tidak bisa dinilai.") }}
+    <div class="overflow-x-auto">
+      <table class="tabel">
+        <thead>
+          <tr class="grup"><th></th><th colspan="4" class="!text-center">Semua hari uji</th><th colspan="2" class="!text-right">Hari tenang</th></tr>
+          <tr><th>Model</th><th>AUC</th><th class="n">Sensitivitas</th><th class="n">Spesifisitas</th><th class="n">Presisi</th>
+              <th class="n">AUC</th><th class="n">Sensitivitas</th></tr>
+        </thead>
+        <tbody>
+          {% for kunci in ["terpilih", "penuh", "itp", "persistensi"] %}
+            {% set r = S[kunci] %}
+            <tr class="{{ 'sorot' if kunci == 'terpilih' else '' }}">
+              <td>{{ NAMA[kunci] }}</td>
+              <td class="whitespace-nowrap tabular-nums">
+                {{ ui.batang((r.auc_uji - 0.5) * 2, "hijau" if kunci == "terpilih" else "abu") }}
+                <span class="ml-2">{{ angka(r.auc_uji, 3) }}</span></td>
+              <td class="n">{{ persen(r.sensitivitas) }}</td>
+              <td class="n">{{ persen(r.spesifisitas) }}</td>
+              <td class="n">{{ persen(r.presisi) }}</td>
+              {% if kunci in T %}
+                <td class="n">{{ angka(T[kunci].auc, 3) }}</td>
+                <td class="n">{{ persen(T[kunci].sensitivitas) }}</td>
+              {% else %}
+                <td class="n text-slate-300" colspan="2">tidak berlaku</td>
+              {% endif %}
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <p class="mt-3 text-[.75rem] text-slate-400">Batang AUC dimulai dari 0,5 (tebakan acak).</p>
   </div>
 
-  <!-- Cara membaca -->
-  <div class="mt-4 rounded-xl bg-amber-50 p-5 text-sm leading-relaxed text-amber-950 ring-1 ring-amber-200">
-    <div class="font-semibold">Cara membaca hasil ini</div>
-    <ul class="mt-2 list-disc space-y-1 pl-5">
-      <li>Di semua hari uji, model {{ "lebih baik" if S.terpilih.auc_uji > S.itp.auc_uji else "tidak lebih baik" }} daripada ITP saja
-          (AUC {{ angka(S.terpilih.auc_uji, 3) }} dibanding {{ angka(S.itp.auc_uji, 3) }}), dengan alarm palsu lebih sedikit
-          (spesifisitas {{ persen(S.terpilih.spesifisitas) }} dibanding {{ persen(S.itp.spesifisitas) }}).</li>
-      <li>Di hari tenang, model menangkap {{ persen(T.terpilih.sensitivitas, 0) }} tekanan yang akan datang dengan presisi
-          {{ persen(T.terpilih.presisi, 0) }}, sementara rasio dasarnya {{ persen(ev.hari_tenang.rasio) }}. Peringatannya bermakna,
-          tetapi sebagian besar tekanan yang muncul dari kondisi tenang belum tertangkap.</li>
-      <li>Per episode, tenggangnya pendek (median {{ angka(RE.terpilih.median_tenggang, 0) }} hari bursa). Sistem ini lebih tepat disebut
-          pemantau dan peringatan jangka sangat pendek daripada peramal krisis.</li>
-      <li>Dari {{ ev.alarm.periode }} periode alarm, {{ ev.alarm.tidak_diikuti }} tidak diikuti tekanan dalam 10 hari bursa.
-          Biaya alarm palsu perlu dipertimbangkan bersama manfaat peringatannya.</li>
-    </ul>
+  <div class="card p-5 xl:col-span-5">
+    {% call ui.judul("Kalibrasi peluang", "target", "biru", "Lima kelompok hari menurut peluang model",
+                     bantu="Titik di garis putus-putus berarti peluang model sesuai frekuensi tekanan sesungguhnya.") %}
+      {{ ui.pil("Brier " ~ angka(ev.brier, 3), "biru") }}
+    {% endcall %}
+    <div id="chartKalibrasi" style="height: 268px"></div>
+    <p class="text-[.78rem] text-slate-500">Skor Brier {{ persen(ev.brier_skill, 0) }} lebih baik daripada tebakan rata-rata ({{ angka(ev.brier_ref, 3) }}).</p>
+  </div>
+
+  <div class="card p-5 xl:col-span-7">
+    {% call ui.judul("Episode tekanan di data uji", "bendera", "ungu", "Berapa hari bursa sebelum episode alarm pertama menyala") %}
+      <div class="flex gap-1.5">{{ ui.pil("&ge; 5 hari", "hijau") }}{{ ui.pil("2 sampai 4", "biru") }}{{ ui.pil("1 hari", "kuning") }}</div>
+    {% endcall %}
+    <div class="overflow-x-auto">
+      <table class="tabel rapat">
+        <thead><tr><th>Awal episode</th><th>Model terpilih</th><th>ITP saja</th><th class="n">Peluang sehari sebelumnya</th></tr></thead>
+        <tbody>
+          {% for e in ev.episode %}
+            <tr>
+              <td class="utama">{{ tanggal(e.awal) }}</td>
+              {% for n in ["terpilih", "itp"] %}
+                <td>
+                  {% if e[n].terdeteksi %}
+                    {% set tg = e[n].tenggang %}
+                    {{ ui.pil(tg ~ " hari sebelum", "hijau" if tg >= 5 else "biru" if tg >= 2 else "kuning") }}
+                  {% else %}{{ ui.pil("terlewat", "merah") }}{% endif %}
+                </td>
+              {% endfor %}
+              <td class="n">{{ ui.batang(e.p_sebelum, "ungu") }}<span class="ml-2 inline-block w-12">{{ persen(e.p_sebelum) }}</span></td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="flex flex-col gap-4 xl:col-span-5">
+    <div class="card p-5">
+      {{ ui.judul("Beban alarm", "pulse", "kuning", "Seberapa sering status Waspada menyala") }}
+      <div class="grid grid-cols-3 gap-3">
+        <div class="petak"><div class="petak-label">Hari Waspada</div><div class="petak-angka">{{ persen(ev.alarm.porsi_hari, 0) }}</div></div>
+        <div class="petak"><div class="petak-label">Periode alarm</div><div class="petak-angka">{{ ev.alarm.periode }}</div></div>
+        <div class="petak"><div class="petak-label">Diikuti tekanan</div><div class="petak-angka">{{ ev.alarm.diikuti }}</div></div>
+      </div>
+    </div>
+    <div class="card flex-1 p-5">
+      {{ ui.judul("Kesimpulan", "lampu", "teal") }}
+      <ul class="space-y-3 text-[.86rem] leading-snug text-slate-600">
+        <li class="flex gap-3"><span class="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-[#1f8a55]"></span>
+          <span>Lebih baik dari ITP saja, dengan alarm palsu lebih sedikit (spesifisitas {{ persen(S.terpilih.spesifisitas, 0) }} vs {{ persen(S.itp.spesifisitas, 0) }}).</span></li>
+        <li class="flex gap-3"><span class="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-[#2563eb]"></span>
+          <span>Di hari tenang menangkap {{ persen(T.terpilih.sensitivitas, 0) }} tekanan dengan presisi {{ persen(T.terpilih.presisi, 0) }}, di atas rasio dasar {{ persen(ev.hari_tenang.rasio, 0) }}.</span></li>
+        <li class="flex gap-3"><span class="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-[#7c3aed]"></span>
+          <span>Tenggang pendek (median {{ angka(RE.terpilih.median_tenggang, 0) }} hari): lebih tepat sebagai pemantau jangka sangat pendek.</span></li>
+        <li class="flex gap-3"><span class="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-[#d97706]"></span>
+          <span>{{ ev.alarm.tidak_diikuti }} dari {{ ev.alarm.periode }} periode alarm tidak diikuti tekanan dalam 10 hari.</span></li>
+      </ul>
+    </div>
   </div>
 </section>
 {% endif %}
 
 {% if uji %}
 {% set A = uji.auc %}{% set KL = uji.kalibrasi %}
-<!-- ================= Uji statistik tambahan ================= -->
-<section id="uji" class="mt-8">
-  <h2 class="text-lg font-semibold text-slate-900">Uji statistik tambahan</h2>
-  <p class="mt-1 max-w-4xl text-sm leading-relaxed text-slate-600">
-    Data harian dengan target 10 hari ke depan saling tumpang tindih, sehingga pengamatan tidak independen dan uji baku
-    (galat baku logit biasa, uji DeLong untuk AUC) menjadi terlalu optimistis. Uji di bawah memperhitungkan autokorelasi itu.
-  </p>
+<!-- ================= 3. Uji statistik ================= -->
+<section x-show="tab === 'uji'" x-cloak class="mt-4 grid grid-cols-1 gap-4 xl:grid-cols-12">
+  <div class="card p-5 xl:col-span-7">
+    {{ ui.judul("Selang kepercayaan AUC 95%", "target", "hijau",
+                "Block bootstrap " ~ angka(uji.B, 0) ~ " kali, blok " ~ uji.blok ~ " hari bursa",
+                bantu="Data uji diambil ulang dalam blok hari berurutan agar autokorelasi terjaga. Selisih dihitung berpasangan pada sampel yang sama; p dua sisi untuk H0: selisih AUC = 0.") }}
+    <div id="chartAuc" style="height: 250px"></div>
+    <div class="mt-3 grid grid-cols-2 gap-3">
+      {% for kk, judul in [("semua", "Selisih, semua hari"), ("tenang", "Selisih, hari tenang")] %}
+        {% set r = A[kk] %}
+        <div class="petak">
+          <div class="flex items-center justify-between gap-2">
+            <span class="petak-label">{{ judul }}</span>
+            {{ ui.pil("p " ~ angka(r.p, 3), "hijau" if r.p < 0.05 else "kuning" if r.p < 0.10 else "abu") }}
+          </div>
+          <div class="petak-angka">{{ "+" if r.selisih > 0 else "" }}{{ angka(r.selisih, 3) }}</div>
+          <div class="text-[.75rem] text-slate-500">{{ angka(r.ci_selisih[0], 3) }} sampai {{ angka(r.ci_selisih[1], 3) }}</div>
+        </div>
+      {% endfor %}
+    </div>
+  </div>
 
-  <div class="mt-4 grid grid-cols-1 gap-4 xl:grid-cols-2">
-    <!-- 1. Block bootstrap AUC -->
-    <div class="card p-5">
-      <h3 class="font-semibold text-slate-900">1. Selang kepercayaan AUC</h3>
-      <p class="mt-1 text-sm text-slate-500">
-        Block bootstrap: data uji diambil ulang {{ angka(uji.B, 0) }} kali dalam blok {{ uji.blok }} hari bursa berurutan.
-        Selisih dihitung berpasangan pada sampel yang sama. p dua sisi untuk H0: selisih AUC = 0.
-      </p>
-      <table class="mt-3 w-full text-sm">
-        <thead class="text-left"><tr class="border-b border-slate-100">
-          <th class="py-2"></th><th class="px-2 text-right">Model terpilih</th><th class="px-2 text-right">ITP saja</th>
-          <th class="px-2 text-right">Selisih</th><th class="pl-2 text-right">p</th></tr></thead>
-        <tbody class="divide-y divide-slate-100">
-          {% for k, judul in [("semua", "Semua hari uji"), ("tenang", "Hari tenang")] %}
-            {% set r = A[k] %}
-            <tr>
-              <td class="py-2.5 pr-2 font-medium text-slate-800">{{ judul }}</td>
-              <td class="px-2 text-right">{{ angka(r.model, 3) }}<div class="text-xs text-slate-500">{{ angka(r.ci_model[0], 3) }} sampai {{ angka(r.ci_model[1], 3) }}</div></td>
-              <td class="px-2 text-right">{{ angka(r.itp, 3) }}<div class="text-xs text-slate-500">{{ angka(r.ci_itp[0], 3) }} sampai {{ angka(r.ci_itp[1], 3) }}</div></td>
-              <td class="px-2 text-right">{{ "+" if r.selisih > 0 else "" }}{{ angka(r.selisih, 3) }}<div class="text-xs text-slate-500">{{ angka(r.ci_selisih[0], 3) }} sampai {{ angka(r.ci_selisih[1], 3) }}</div></td>
-              <td class="pl-2 text-right {{ 'font-semibold text-sky-700' if r.p < 0.05 else '' }}">{{ angka(r.p, 3) }}</td>
+  <div class="card p-5 xl:col-span-5">
+    {% call ui.judul("Uji kalibrasi", "scale", "biru", "Target uji diregresikan pada logit peluang",
+                     bantu="Kalibrasi sempurna: kemiringan 1 dan intersep 0. Galat baku HAC, lag " ~ uji.lag_hac ~ " hari bursa.") %}
+      {{ ui.pil("terlalu ekstrem", "kuning") if KL.p_kemiringan < 0.05 and KL.kemiringan < 1 else ui.pil("sesuai", "hijau") }}
+    {% endcall %}
+    <div class="grid grid-cols-3 gap-3">
+      <div class="petak"><div class="petak-label">Kemiringan</div>
+        <div class="petak-angka {{ 'text-amber-700' if KL.p_kemiringan < 0.05 else '' }}">{{ angka(KL.kemiringan, 2) }}</div>
+        <div class="text-[.72rem] text-slate-500">ideal 1, z {{ angka(KL.z_kemiringan, 2) }}</div></div>
+      <div class="petak"><div class="petak-label">Intersep</div>
+        <div class="petak-angka">{{ angka(KL.intersep, 2) }}</div>
+        <div class="text-[.72rem] text-slate-500">SE {{ angka(KL.se_intersep, 2) }}</div></div>
+      <div class="petak"><div class="petak-label">Rata-rata peluang</div>
+        <div class="petak-angka">{{ persen(KL.rata_p) }}</div>
+        <div class="text-[.72rem] text-slate-500">nyata {{ persen(KL.frekuensi) }}</div></div>
+    </div>
+    <div class="mt-4 rounded-xl bg-amber-50 p-3.5 text-[.84rem] leading-snug text-amber-950">
+      {% if KL.p_kemiringan < 0.05 and KL.kemiringan < 1 %}
+        Peringkat hari (AUC) sah, tetapi angka peluang terlalu ekstrem. Rekalibrasi dengan data validasi terpisah sebelum dibaca harfiah.
+      {% else %}Tidak ada bukti kuat penyimpangan kalibrasi.{% endif %}
+    </div>
+    <div id="chartRekal" class="mt-3" style="height: 190px"></div>
+    <div class="text-[.78rem] text-slate-500">Rata-rata peluang sesuai kenyataan (p {{ angka(KL.p_citl, 2) }}).</div>
+  </div>
+
+  <div class="card p-5 xl:col-span-8">
+    {% call ui.judul("Koefisien dengan galat baku HAC", "sinyal", "ungu",
+                     "Newey-West lag " ~ uji.lag_hac ~ ", SE rata-rata " ~ angka(uji.rasio_se, 1) ~ " kali SE biasa",
+                     bantu="Target 10 hari saling tumpang tindih, jadi galat baku logit biasa terlalu kecil. Signifikan dengan lag 10: " ~ uji.kepekaan_lag[10] ~ ", lag 40: " ~ uji.kepekaan_lag[40] ~ ". Baris abu-abu tidak signifikan pada 5%.") %}
+      <div class="flex gap-1.5">{{ ui.pil(uji.n_sig_biasa ~ " signifikan biasa", "abu") }}{{ ui.pil(uji.n_sig_hac ~ " signifikan HAC", "ungu") }}</div>
+    {% endcall %}
+    <div class="overflow-x-auto">
+      <table class="tabel rapat">
+        <thead><tr><th>Variabel</th><th class="n">&beta;</th><th class="n">SE biasa</th><th class="n">SE HAC</th><th class="n">p HAC</th><th class="n">VIF</th></tr></thead>
+        <tbody>
+          {% for r in uji.koef %}
+            <tr class="{{ 'redup' if r.p_hac >= 0.05 else '' }}">
+              <td class="{{ '' if r.p_hac >= 0.05 else 'utama' }}" title="{{ r.variabel }}">{{ r.label }}</td>
+              <td class="n">{{ angka(r.beta, 2) }}</td>
+              <td class="n">{{ angka(r.se_biasa, 3) }}</td>
+              <td class="n">{{ angka(r.se_hac, 3) }}</td>
+              <td class="n">{% if r.p_hac < 0.05 %}{{ ui.pil(nilai_p(r.p_hac), "ungu") }}{% else %}{{ nilai_p(r.p_hac) }}{% endif %}</td>
+              <td class="n">{% if r.vif > 10 %}{{ ui.pil(angka(r.vif, 0), "kuning") }}{% else %}{{ angka(r.vif, 1) }}{% endif %}</td>
             </tr>
           {% endfor %}
         </tbody>
       </table>
-      <p class="mt-3 text-sm text-slate-600">
-        AUC model jelas di atas 0,5 di kedua kelompok. Keunggulan atas ITP saja
-        {{ "signifikan" if A.semua.p < 0.05 else "berada di batas signifikansi" if A.semua.p < 0.10 else "belum signifikan" }} pada semua hari
-        (p = {{ angka(A.semua.p, 3) }}) dan {{ "signifikan" if A.tenang.p < 0.05 else "belum signifikan" }} pada hari tenang
-        (p = {{ angka(A.tenang.p, 3) }}), karena selangnya masih lebar.
-      </p>
-    </div>
-
-    <!-- 4. Kalibrasi -->
-    <div class="card p-5">
-      <h3 class="font-semibold text-slate-900">4. Uji kalibrasi</h3>
-      <p class="mt-1 text-sm text-slate-500">
-        Target uji diregresikan pada logit peluang model. Kalibrasi sempurna: intersep 0 dan kemiringan 1.
-        Galat baku HAC, lag {{ uji.lag_hac }} hari bursa.
-      </p>
-      <div class="mt-3 grid grid-cols-3 gap-3">
-        <div class="rounded-xl bg-slate-50 p-3">
-          <div class="text-xs text-slate-500">Kemiringan</div>
-          <div class="text-xl font-semibold {{ 'text-amber-700' if KL.p_kemiringan < 0.05 else 'text-slate-900' }}">{{ angka(KL.kemiringan, 2) }}</div>
-          <div class="text-xs text-slate-500">SE {{ angka(KL.se_kemiringan, 2) }}, z {{ angka(KL.z_kemiringan, 2) }}</div>
-        </div>
-        <div class="rounded-xl bg-slate-50 p-3">
-          <div class="text-xs text-slate-500">Intersep</div>
-          <div class="text-xl font-semibold text-slate-900">{{ angka(KL.intersep, 2) }}</div>
-          <div class="text-xs text-slate-500">SE {{ angka(KL.se_intersep, 2) }}</div>
-        </div>
-        <div class="rounded-xl bg-slate-50 p-3">
-          <div class="text-xs text-slate-500">Rata-rata peluang</div>
-          <div class="text-xl font-semibold text-slate-900">{{ persen(KL.rata_p) }}</div>
-          <div class="text-xs text-slate-500">nyata {{ persen(KL.frekuensi) }}, p {{ angka(KL.p_citl, 2) }}</div>
-        </div>
-      </div>
-      <p class="mt-3 text-sm text-slate-600">
-        {% if KL.p_kemiringan < 0.05 and KL.kemiringan < 1 %}
-          Kemiringan {{ angka(KL.kemiringan, 2) }} jauh di bawah 1: peluang model terlalu ekstrem, terlalu tinggi saat sinyal kuat
-          dan terlalu rendah saat tenang. Rata-ratanya sesuai kenyataan, jadi masalahnya pada sebaran peluang, bukan levelnya.
-          Peringkat hari (AUC) tidak terpengaruh, tetapi angka peluang sebaiknya direkalibrasi memakai data validasi terpisah
-          sebelum dibaca sebagai peluang harfiah.
-        {% else %}
-          Tidak ada bukti kuat penyimpangan kalibrasi.
-        {% endif %}
-      </p>
     </div>
   </div>
 
-  <!-- 2. Koefisien HAC dan VIF -->
-  <div class="card mt-4 p-5">
-    <h3 class="font-semibold text-slate-900">2. Koefisien dengan galat baku tahan autokorelasi</h3>
-    <p class="mt-1 text-sm text-slate-500">
-      Galat baku Newey-West (HAC, lag {{ uji.lag_hac }} hari bursa) rata-rata {{ angka(uji.rasio_se, 1) }} kali galat baku biasa.
-      Signifikan pada 5%: {{ uji.n_sig_biasa }} variabel dengan galat baku biasa, {{ uji.n_sig_hac }} dengan HAC
-      (lag 10: {{ uji.kepekaan_lag[10] }}, lag 40: {{ uji.kepekaan_lag[40] }}). VIF di atas 10 ditandai kuning.
-    </p>
-    <div class="mt-3 grid grid-cols-1 gap-6 xl:grid-cols-[1.6fr_1fr]">
-      <div class="overflow-x-auto">
-        <table class="w-full text-sm">
-          <thead class="text-left"><tr class="border-b border-slate-100">
-            <th class="py-2 pr-2">Variabel</th><th class="px-2 text-right">&beta;</th><th class="px-2 text-right">SE biasa</th>
-            <th class="px-2 text-right">SE HAC</th><th class="px-2 text-right">p HAC</th><th class="pl-2 text-right">VIF</th></tr></thead>
-          <tbody class="divide-y divide-slate-100">
-            {% for r in uji.koef %}
-              <tr class="{{ 'text-slate-400' if r.p_hac >= 0.05 else '' }}">
-                <td class="py-1.5 pr-2" title="{{ r.variabel }}">{{ r.label }}</td>
-                <td class="px-2 text-right tabular-nums">{{ angka(r.beta, 2) }}</td>
-                <td class="px-2 text-right tabular-nums">{{ angka(r.se_biasa, 3) }}</td>
-                <td class="px-2 text-right tabular-nums">{{ angka(r.se_hac, 3) }}</td>
-                <td class="px-2 text-right tabular-nums">{{ "<0,001" if r.p_hac < 0.001 else angka(r.p_hac, 3) }}</td>
-                <td class="pl-2 text-right tabular-nums">
-                  {% if r.vif > 10 %}<span class="rounded-full bg-amber-50 px-2 py-0.5 text-amber-800">{{ angka(r.vif, 0) }}</span>
-                  {% else %}{{ angka(r.vif, 1) }}{% endif %}</td>
-              </tr>
-            {% endfor %}
-          </tbody>
-        </table>
+  <div class="flex flex-col gap-4 xl:col-span-4">
+    <div class="card p-5">
+      {{ ui.judul("Uji Wald per indikator", "lapis", "teal", "Lag 0 dan lag 5 diuji bersama",
+                  bantu="Kedua lag saling berkorelasi, jadi pengaruh satu indikator dinilai bersama (uji Wald, galat baku HAC).") }}
+      <ul class="space-y-0.5">
+        {% for w in uji.wald %}
+          <li class="flex items-center justify-between gap-3 rounded-lg px-2 py-1.5 text-[.84rem] hover:bg-slate-50 {{ 'text-slate-400' if w.p >= 0.05 else 'text-slate-700' }}">
+            <span class="min-w-0 truncate">{{ w.label }}</span>
+            {% if w.p < 0.05 %}{{ ui.pil(nilai_p(w.p), "teal") }}{% else %}<span class="shrink-0 tabular-nums">{{ nilai_p(w.p) }}</span>{% endif %}
+          </li>
+        {% endfor %}
+      </ul>
+    </div>
+    <div class="rounded-[1.25rem] bg-amber-50 p-4 text-[.84rem] leading-snug text-amber-950">
+      <div class="mb-1 font-semibold">{{ uji.n_vif10 }} variabel dengan VIF di atas 10</div>
+      Jarak IHSG dari puncak lag 0 dan lag 5 bertanda berlawanan dan bekerja bersama seperti perubahan 5 hari. Tafsirkan sebagai pasangan.
+    </div>
+  </div>
+</section>
+
+<!-- ================= 4. Kestabilan seleksi ================= -->
+{% set ST = uji.stabilitas %}
+<section x-show="tab === 'stabil'" x-cloak class="mt-4 grid grid-cols-1 gap-4 xl:grid-cols-12">
+  {% if ST %}
+    {% set V = ST.variabel %}
+    {% set inti = V | selectattr("peluang_inklusi", "ge", 0.8) | list %}
+    {% set lemah = V | selectattr("di_terbaik") | selectattr("peluang_inklusi", "lt", 0.5) | list %}
+    {% set tengah = V | selectattr("di_terbaik") | selectattr("peluang_inklusi", "lt", 0.8) | selectattr("peluang_inklusi", "ge", 0.5) | list %}
+    <div class="card p-5 xl:col-span-8">
+      {% call ui.judul("Peluang inklusi per variabel", "lapis", "hijau",
+                       ST.B ~ " sampel bootstrap data latih, GA pada tiap sampel. Bintang = ada di model terpilih",
+                       bantu="Hijau mengukur kestabilan terhadap variasi data. Abu-abu (frekuensi pada 60 run SA dan GA di data yang sama) mengukur konsistensi algoritma.") %}
+        <div class="flex gap-1.5">{{ ui.pil("bootstrap data", "hijau") }}{{ ui.pil("60 run, data sama", "abu") }}</div>
+      {% endcall %}
+      <div id="chartStabil" style="height: {{ 20 + V|length * 27 }}px"></div>
+    </div>
+    <div class="flex flex-col gap-4 xl:col-span-4">
+      <div class="grid grid-cols-2 gap-4">
+        {{ ui.kpi("perisai", "hijau", "Inti stabil", inti|length, sub="inklusi &ge; 80%") }}
+        {{ ui.kpi("lapis", "biru", "Lapisan tengah", tengah|length, sub="50% sampai 79%") }}
+        {{ ui.kpi("bendera", "kuning", "Kurang stabil", lemah|length, sub="di model, inklusi &lt; 50%") }}
+        {{ ui.kpi("sliders", "ungu", "Variabel per sampel", angka(ST.n_vars_median, 0), sub=ST.n_vars_min ~ " sampai " ~ ST.n_vars_max) }}
       </div>
-      <div>
-        <h4 class="text-sm font-semibold text-slate-800">Uji Wald gabungan per indikator</h4>
-        <p class="mt-1 text-xs text-slate-500">Lag 0 dan lag 5 diuji bersama (HAC), karena keduanya saling berkorelasi.</p>
-        <ul class="mt-2 divide-y divide-slate-100 text-sm">
-          {% for w in uji.wald %}
-            <li class="flex items-baseline justify-between gap-3 py-1.5 {{ 'text-slate-400' if w.p >= 0.05 else '' }}">
-              <span>{{ w.label }}{% if w.df > 1 %} <span class="text-xs text-slate-400">(2 lag)</span>{% endif %}</span>
-              <span class="shrink-0 tabular-nums">{{ "<0,001" if w.p < 0.001 else angka(w.p, 3) }}</span>
+      <div class="card p-5">
+        {{ ui.judul("Inti model", "perisai", "hijau", "Terpilih di sedikitnya 80% sampel") }}
+        <ul class="space-y-2">
+          {% for v in inti %}
+            <li class="flex items-center justify-between gap-3 text-[.84rem]">
+              <span class="min-w-0 truncate text-slate-700">{{ v.label }}</span>
+              {{ ui.pil(persen(v.peluang_inklusi, 0), "hijau") }}
             </li>
           {% endfor %}
         </ul>
-        <div class="mt-4 rounded-xl bg-amber-50 p-3 text-sm leading-snug text-amber-950 ring-1 ring-amber-200">
-          {{ uji.n_vif10 }} variabel punya VIF di atas 10. Jarak IHSG dari puncak lag 0 dan lag 5 hampir sama besar dengan tanda
-          berlawanan, sehingga bersama-sama bekerja seperti perubahan 5 hari. Tafsirkan pasangan itu bersama, bukan sendiri-sendiri.
-        </div>
+      </div>
+      <div class="rounded-[1.25rem] bg-sky-50 p-4 text-[.84rem] leading-snug text-sky-950">
+        Variabel di luar inti saling menggantikan bila data sedikit berubah. Tafsirkan per kelompok indikator, bukan per variabel.
       </div>
     </div>
-  </div>
-
-  <!-- 3. Kestabilan seleksi -->
-  <div class="card mt-4 p-5">
-    <h3 class="font-semibold text-slate-900">3. Kestabilan seleksi terhadap variasi data</h3>
-    {% set ST = uji.stabilitas %}
-    {% if ST %}
-      <p class="mt-1 text-sm text-slate-500">
-        Data latih diambil ulang {{ ST.B }} kali dengan block bootstrap, lalu GA dijalankan pada setiap sampel
-        (<code>src/stabilitas.py</code>). Peluang inklusi mengukur kestabilan terhadap variasi data, berbeda dengan frekuensi
-        60 run pada data yang sama yang mengukur konsistensi algoritma. Jumlah variabel per ulangan: median
-        {{ angka(ST.n_vars_median, 0) }}, rentang {{ ST.n_vars_min }} sampai {{ ST.n_vars_max }}. Bintang = ada di model terpilih.
-      </p>
-      <div id="chartStabil" class="mt-2" style="height: {{ 60 + ST.variabel|length * 22 }}px"></div>
-    {% else %}
-      <p class="mt-1 text-sm text-slate-600">
-        Belum ada hasil. Jalankan <code>python src/stabilitas.py</code> (beberapa menit), lalu muat ulang server.
-      </p>
-    {% endif %}
-  </div>
+  {% else %}
+    <div class="card p-8 text-center text-[.9rem] text-slate-500 xl:col-span-12">
+      Belum ada hasil. Jalankan <code>python src/stabilitas.py</code>, lalu muat ulang server.
+    </div>
+  {% endif %}
 </section>
 {% endif %}
 
-<div class="card mt-6 p-5 text-sm text-slate-600">
-  Ingin melihat bagaimana model ini ditemukan? Jalankan pencarian di
-  <a href="/sa" class="font-medium text-sky-700 hover:underline">Simulated Annealing</a> atau
-  <a href="/ga" class="font-medium text-sky-700 hover:underline">Genetic Algorithm</a>, lalu lihat
-  <a href="/perbandingan" class="font-medium text-sky-700 hover:underline">perbandingan 30 replikasi</a>.
 </div>
 {% endblock %}
 
 {% block scripts %}
 <script>
-const C = [...{{ ews.coefs | tojson }}].reverse();
-echarts.init(document.getElementById("coef")).setOption({
-  tooltip: { trigger: "axis", formatter: ps => `${C[ps[0].dataIndex].label}<br><code>${C[ps[0].dataIndex].variabel}</code><br>&beta; = ${fmt(ps[0].value, 3)}` },
-  grid: { left: 300, right: 30, top: 10, bottom: 20 },
-  xAxis: { type: "value", splitLine: { lineStyle: { color: "#f1f5f9" } } },
-  yAxis: { type: "category", data: C.map(r => r.label), axisLabel: { fontSize: 11, color: "#475569" } },
-  series: [{ type: "bar", barWidth: "60%",
-             data: C.map(r => ({ value: r.beta, itemStyle: { color: r.beta > 0 ? "#dc2626" : "#0284c7", borderRadius: 3 } })) }],
-});
+const persenSumbu = v => Math.round(v * 100) + "%";
+
+// Koefisien: batang divergen, merah = menaikkan peluang tekanan, biru = menurunkan
+(function () {
+  const C = [...{{ ews.coefs | tojson }}].sort((a, b) => Math.abs(a.beta) - Math.abs(b.beta))
+    .map(r => ({ ...r, label: r.label.replace(" (5 hari bursa lalu)", ", lag 5") }));
+  echarts.init(document.getElementById("coef")).setOption({
+    tooltip: { trigger: "axis", axisPointer: { type: "shadow" },
+               formatter: ps => `${C[ps[0].dataIndex].label}<br>&beta; = <b>${fmt(ps[0].value, 3)}</b>` },
+    grid: { left: 8, right: 52, top: 4, bottom: 4, containLabel: true },
+    xAxis: { type: "value", axisLabel: { show: false }, splitLine: { show: false } },
+    yAxis: { type: "category", data: C.map(r => r.label), axisLine: { show: false },
+             axisLabel: { fontSize: 11.5, color: "#3f3f46", width: 280, overflow: "truncate" } },
+    series: [{ type: "bar", barWidth: 18,
+               label: { show: true, position: "right", fontSize: 11, color: "#71717a", formatter: p => fmt(p.value, 2) },
+               data: C.map(r => ({ value: r.beta, label: { position: r.beta >= 0 ? "right" : "left" },
+                                   itemStyle: { color: r.beta > 0 ? "#dc5a2c" : "#2563eb",
+                                                borderRadius: r.beta > 0 ? [0, 5, 5, 0] : [5, 0, 0, 5] } })) }],
+  });
+})();
 
 {% if ev %}
 // Kalibrasi: rata-rata peluang model (x) dan frekuensi tekanan sesungguhnya (y) per kelompok
@@ -447,41 +391,89 @@ echarts.init(document.getElementById("coef")).setOption({
   const K = {{ ev.kalibrasi | tojson }};
   echarts.init(document.getElementById("chartKalibrasi")).setOption({
     tooltip: { trigger: "item", formatter: p => p.seriesIndex === 1
-      ? `Kelompok ${p.dataIndex + 1} (${K[p.dataIndex].n} hari)<br>Peluang model rata-rata <b>${pct(p.value[0])}</b><br>Tekanan sesungguhnya <b>${pct(p.value[1])}</b>` : "" },
-    grid: { left: 48, right: 16, top: 16, bottom: 44 },
-    xAxis: { type: "value", min: 0, max: 0.8, name: "peluang model", nameLocation: "middle", nameGap: 28,
-             axisLabel: { formatter: v => Math.round(v * 100) + "%" } },
-    yAxis: { type: "value", min: 0, max: 0.8, axisLabel: { formatter: v => Math.round(v * 100) + "%" } },
+      ? `Kelompok ${p.dataIndex + 1} (${K[p.dataIndex].n} hari)<br>Peluang model <b>${pct(p.value[0])}</b><br>Tekanan nyata <b>${pct(p.value[1])}</b>` : "" },
+    grid: { left: 44, right: 14, top: 12, bottom: 40 },
+    xAxis: { type: "value", min: 0, max: 0.8, name: "peluang model", nameLocation: "middle", nameGap: 26, axisLabel: { formatter: persenSumbu } },
+    yAxis: { type: "value", min: 0, max: 0.8, axisLabel: { formatter: persenSumbu } },
     series: [
-      { type: "line", data: [[0, 0], [0.8, 0.8]], symbol: "none", silent: true, color: "#a1a1aa",
-        lineStyle: { type: [4, 4], width: 1 } },
-      { type: "line", data: K.map(k => [k.rata_p, k.frekuensi]), color: "#1f8a55", smooth: false,
-        symbol: "circle", symbolSize: 9 },
+      { type: "line", data: [[0, 0], [0.8, 0.8]], symbol: "none", silent: true, color: "#b4b4bb", lineStyle: { type: [4, 4], width: 1.2 } },
+      { type: "line", data: K.map(k => [k.rata_p, k.frekuensi]), color: "#2563eb", symbol: "circle", symbolSize: 11,
+        lineStyle: { width: 2.5 }, areaStyle: null },
     ],
   });
 })();
 {% endif %}
 
-{% if uji and uji.stabilitas %}
+{% if uji %}
+// Selang kepercayaan AUC: titik = AUC, garis = selang 95% bootstrap
+(function () {
+  const A = {{ uji.auc | tojson }};
+  const kel = ["semua", "tenang"], nama = ["Semua hari", "Hari tenang"];
+  const seri = [["Model terpilih", "model", "ci_model", "#1f8a55", -9], ["ITP saja", "itp", "ci_itp", "#a1a1aa", 9]];
+  echarts.init(document.getElementById("chartAuc")).setOption({
+    tooltip: { trigger: "item", formatter: p => `${p.seriesName}, ${nama[p.value[0]]}<br>AUC <b>${fmt(p.value[1], 3)}</b><br>selang ${fmt(p.value[2], 3)} sampai ${fmt(p.value[3], 3)}` },
+    legend: { data: seri.map(s => s[0]) },
+    grid: { left: 8, right: 16, top: 34, bottom: 8, containLabel: true },
+    xAxis: { type: "value", min: 0.5, max: 1, axisLabel: { formatter: v => fmt(v, 1) } },
+    yAxis: { type: "category", data: nama, inverse: true, axisLabel: { fontSize: 12, color: "#3f3f46" } },
+    series: seri.map(([n, k, ci, warna, geser]) => ({
+      name: n, type: "custom", color: warna,
+      data: kel.map((g, i) => [i, A[g][k], A[g][ci][0], A[g][ci][1]]),
+      encode: { x: [1, 2, 3], y: 0 },
+      renderItem: (params, api) => {
+        const y = api.coord([0, api.value(0)])[1] + geser;
+        const x = api.coord([api.value(1), 0])[0], lo = api.coord([api.value(2), 0])[0], hi = api.coord([api.value(3), 0])[0];
+        return { type: "group", children: [
+          { type: "line", shape: { x1: lo, y1: y, x2: hi, y2: y }, style: { stroke: warna, lineWidth: 3, lineCap: "round", opacity: 0.45 } },
+          { type: "circle", shape: { cx: x, cy: y, r: 6.5 }, style: { fill: warna, stroke: "#fff", lineWidth: 2 } },
+        ] };
+      },
+    })),
+  });
+})();
+
+
+// Kurva kalibrasi hasil uji: peluang setelah dikoreksi = logistik(intersep + kemiringan x logit(peluang model)).
+// Di bawah garis diagonal = model terlalu yakin saat peluangnya tinggi.
+(function () {
+  const KL = {{ uji.kalibrasi | tojson }};
+  const titik = [];
+  for (let p = 0.01; p <= 0.951; p += 0.02) {
+    const lp = Math.log(p / (1 - p));
+    titik.push([p, 1 / (1 + Math.exp(-(KL.intersep + KL.kemiringan * lp)))]);
+  }
+  echarts.init(document.getElementById("chartRekal")).setOption({
+    tooltip: { trigger: "axis", formatter: ps => `Peluang model <b>${pct(ps[0].value[0], 0)}</b><br>Setelah dikoreksi <b>${pct(ps[ps.length - 1].value[1], 0)}</b>` },
+    legend: { data: ["Ideal", "Hasil uji"] },
+    grid: { left: 40, right: 14, top: 30, bottom: 38 },
+    xAxis: { type: "value", min: 0, max: 1, name: "peluang model", nameLocation: "middle", nameGap: 22, axisLabel: { formatter: persenSumbu } },
+    yAxis: { type: "value", min: 0, max: 1, interval: 0.5, axisLabel: { formatter: persenSumbu } },
+    series: [
+      { name: "Ideal", type: "line", data: [[0, 0], [1, 1]], symbol: "none", color: "#b4b4bb", lineStyle: { type: [4, 4], width: 1.2 } },
+      { name: "Hasil uji", type: "line", data: titik, symbol: "none", color: "#d97706", lineStyle: { width: 2.5 }, smooth: true },
+    ],
+  });
+})();
+{% if uji.stabilitas %}
 // Kestabilan seleksi: peluang inklusi bootstrap (variasi data) dan frekuensi 60 run (konsistensi algoritma)
 (function () {
   const V = {{ uji.stabilitas.variabel | tojson }}.slice().reverse();
   echarts.init(document.getElementById("chartStabil")).setOption({
     tooltip: { trigger: "axis", axisPointer: { type: "shadow" },
                formatter: ps => `${V[ps[0].dataIndex].label}<br>` + ps.map(p => `${p.marker}${p.seriesName}: <b>${pct(p.value, 0)}</b>`).join("<br>") },
-    legend: { data: ["Peluang inklusi, bootstrap data", "Frekuensi 60 run, data sama"] },
-    grid: { left: 8, right: 40, top: 30, bottom: 8, containLabel: true },
-    xAxis: { type: "value", min: 0, max: 1, axisLabel: { formatter: v => Math.round(v * 100) + "%" } },
-    yAxis: { type: "category", data: V.map(v => (v.di_terbaik ? "\u2605 " : "") + v.label),
-             axisLabel: { fontSize: 11, color: "#3f3f46", width: 240, overflow: "truncate" } },
+    grid: { left: 8, right: 16, top: 4, bottom: 4, containLabel: true },
+    xAxis: { type: "value", min: 0, max: 1, axisLabel: { formatter: persenSumbu } },
+    yAxis: { type: "category", data: V.map(v => (v.di_terbaik ? "★ " : "") + v.label), axisLine: { show: false },
+             axisLabel: { fontSize: 11.5, color: "#3f3f46", width: 260, overflow: "truncate" } },
     series: [
-      { name: "Peluang inklusi, bootstrap data", type: "bar", color: "#1f8a55", barWidth: 7, barGap: "30%",
-        itemStyle: { borderRadius: [0, 4, 4, 0] }, data: V.map(v => v.peluang_inklusi) },
-      { name: "Frekuensi 60 run, data sama", type: "bar", color: "#a1a1aa", barWidth: 7,
-        itemStyle: { borderRadius: [0, 4, 4, 0] }, data: V.map(v => v.frekuensi_60_run) },
+      { name: "Bootstrap data", type: "bar", color: "#1f8a55", barWidth: 10, barGap: "20%",
+        itemStyle: { borderRadius: [0, 5, 5, 0] }, data: V.map(v => v.peluang_inklusi) },
+      { name: "60 run, data sama", type: "bar", color: "#d4d4d8", barWidth: 10,
+        itemStyle: { borderRadius: [0, 5, 5, 0] }, data: V.map(v => v.frekuensi_60_run) },
     ],
   });
 })();
+{% endif %}
 {% endif %}
 </script>
 {% endblock %}

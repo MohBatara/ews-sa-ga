@@ -1,29 +1,20 @@
 {% extends "base.html" %}
 {% block title %}Simulated Annealing - Dashboard SA & GA{% endblock %}
+{% import "_ui.html" as ui %}
 {% block crumb %}Laboratorium Model / <b class="text-slate-700">Simulated Annealing</b>{% endblock %}
+
+{% block judul %}Simulated Annealing{% endblock %}
+{% block sub %}Eksplorasi cara kerja pencarian. Hasil run di sini tidak mengubah model EWS.{% endblock %}
 
 {% block content %}
 {# Seluruh halaman dikendalikan satu komponen Alpine: saPage() di bagian bawah #}
 <div x-data="saPage()">
-  <h1 class="text-2xl font-semibold">Simulated Annealing</h1>
-  <p class="mt-2 max-w-3xl text-slate-600">
-    Solusi = vektor biner (1 = variabel masuk model). Tetangga = balik satu bit.
-    Langkah memburuk diterima dengan peluang exp(&minus;&Delta;BIC / T); suhu dikalikan &alpha; setiap L iterasi.
-  </p>
-
-<!-- CATATAN-LAB: run di halaman ini tidak mengubah model EWS -->
-  <div class="mt-4 flex gap-3 rounded-xl bg-sky-50 p-4 text-sm text-sky-900 ring-1 ring-sky-200">
-    <span class="font-semibold">Halaman eksplorasi.</span>
-    <span>Run di halaman ini untuk memperlihatkan cara kerja pencarian dan pengaruh parameter. Hasilnya <b>tidak mengubah model EWS</b>,
-      yang memakai hasil 30 replikasi tersimpan (<a href="/model" class="underline">lihat Model Peringatan</a>).</span>
-  </div>
-
-  <div class="mt-6 grid grid-cols-1 gap-6 xl:grid-cols-4">
+  <div class="grid grid-cols-1 gap-4 xl:grid-cols-4">
 
     <!-- ================= Formulir parameter ================= -->
-    <div class="rounded-lg bg-white p-5 shadow-sm xl:col-span-1">
-      <h2 class="font-semibold">Parameter</h2>
-      <div class="mt-4 space-y-4 text-sm">
+    <div class="card self-start p-5 xl:col-span-1">
+      {{ ui.judul("Parameter", "sliders", "biru", "Nilai bawaan dari sa.py", bantu="Solusi = vektor biner (1 = variabel masuk model). Tetangga = balik satu bit. Langkah memburuk diterima dengan peluang exp(-&Delta;BIC/T); suhu dikalikan &alpha; setiap L iterasi.") }}
+      <div class="space-y-4 text-sm">
         <label class="block">Solusi awal
           <select x-model="p.init" class="mt-1 w-full rounded border-slate-300 p-2 ring-1 ring-slate-200">
             <option value="acak">acak</option>
@@ -71,11 +62,12 @@
     <!-- ================= Hasil ================= -->
     <div class="flex flex-col gap-4 xl:col-span-3">   <!-- gap mengabaikan elemen tersembunyi, jadi jarak selalu rata -->
       <!-- Riwayat run: tersimpan di browser, bisa ditampilkan lagi tanpa menjalankan ulang -->
-      <div x-show="riwayat.length" x-cloak class="rounded-lg bg-white p-4 shadow-sm">
+      <div x-show="riwayat.length" x-cloak class="card p-5">
         <div class="flex flex-wrap items-start justify-between gap-2">
-          <div>
-            <h2 class="text-sm font-semibold text-slate-900">Riwayat run di browser ini</h2>
-            <p class="text-xs text-slate-500">Tersimpan otomatis, 5 run terakhir. Klik untuk menampilkan lagi tanpa menjalankan ulang.</p>
+          <div class="flex items-center gap-3">
+            <span class="kpi-ikon w-teal">{{ ui.icon("jam", "h-[17px] w-[17px]") }}</span>
+            <div><h3 class="judul-kartu">Riwayat run di browser ini</h3>
+                 <p class="sub-kartu">5 run terakhir, klik untuk menampilkan lagi tanpa menjalankan ulang</p></div>
           </div>
           <button type="button" @click="hapusRiwayat()" class="text-xs text-slate-400 hover:text-red-600">Hapus riwayat</button>
         </div>
@@ -83,7 +75,7 @@
           <template x-for="e in riwayat" :key="e.id">
             <button type="button" @click="tampilkan(e)"
                     class="rounded-xl px-3 py-2 text-left text-xs ring-1 transition"
-                    :class="aktif === e.id ? 'bg-sky-50 text-sky-900 ring-sky-300' : 'bg-white text-slate-600 ring-slate-200 hover:bg-slate-50'">
+                    :class="aktif === e.id ? 'bg-slate-900 text-white ring-slate-900' : 'bg-[#f7f7f8] text-slate-600 ring-transparent hover:bg-slate-100'">
               <div class="font-semibold" x-text="'BIC ' + fmt(e.res.best_bic, 2) + ', ' + e.res.evaluation.variables.length + ' variabel'"></div>
               <div class="mt-0.5" x-text="ringkas(e)"></div>
             </button>
@@ -91,45 +83,72 @@
         </div>
       </div>
       <template x-if="!res">
-        <div class="rounded-lg bg-white p-10 text-center text-slate-500 shadow-sm">
-          Atur parameter lalu tekan <b>Jalankan SA</b>.
+        <div class="flex flex-col items-center justify-center gap-3 rounded-[1.25rem] border-[1.5px] border-dashed border-[#dcdce0] px-6 py-16 text-center">
+          <span class="kpi-ikon w-hijau !h-11 !w-11 !rounded-2xl">{{ ui.icon("flame", "h-5 w-5") }}</span>
+          <div class="text-[.95rem] font-semibold text-slate-800">Belum ada run</div>
+          <div class="text-[.84rem] text-slate-500">Atur parameter di kiri, lalu tekan <b>Jalankan SA</b>.</div>
         </div>
       </template>
 
       <div x-show="res" class="grid grid-cols-2 gap-4 md:grid-cols-5">
-        <div class="rounded-lg bg-white p-4 shadow-sm"><div class="text-xs uppercase text-slate-500">BIC terbaik</div>
-          <div class="text-2xl font-semibold" x-text="res && fmt(res.best_bic, 2)"></div></div>
-        <div class="rounded-lg bg-white p-4 shadow-sm"><div class="text-xs uppercase text-slate-500">Variabel</div>
-          <div class="text-2xl font-semibold" x-text="res && res.evaluation.variables.length + ' / {{ k }}'"></div></div>
-        <div class="rounded-lg bg-white p-4 shadow-sm"><div class="text-xs uppercase text-slate-500">Evaluasi</div>
-          <div class="text-2xl font-semibold" x-text="res && res.n_eval.toLocaleString('id-ID')"></div></div>
-        <div class="rounded-lg bg-white p-4 shadow-sm"><div class="text-xs uppercase text-slate-500">T<sub>0</sub> / tingkat suhu</div>
-          <div class="text-2xl font-semibold" x-text="res && fmt(res.T0, 1) + ' / ' + res.levels"></div></div>
-        <div class="rounded-lg bg-white p-4 shadow-sm"><div class="text-xs uppercase text-slate-500">Waktu</div>
-          <div class="text-2xl font-semibold" x-text="res && fmt(res.seconds, 2) + ' detik'"></div>
-          <div class="text-xs text-slate-500" x-text="res && res.new_models.toLocaleString('id-ID') + ' model baru diestimasi'"></div></div>
+        <div class="kpi">
+          <div class="flex items-center justify-between gap-2"><span class="kpi-label">BIC terbaik</span><span class="kpi-ikon w-hijau">{{ ui.icon("target", "h-[17px] w-[17px]") }}</span></div>
+          <div class="kpi-angka !text-[1.45rem]" x-text="res && fmt(res.best_bic, 2)"></div>
+          
+        </div>
+        <div class="kpi">
+          <div class="flex items-center justify-between gap-2"><span class="kpi-label">Variabel terpilih</span><span class="kpi-ikon w-kuning">{{ ui.icon("lapis", "h-[17px] w-[17px]") }}</span></div>
+          <div class="kpi-angka !text-[1.45rem]" x-text="res && res.evaluation.variables.length + ' / {{ k }}'"></div>
+          
+        </div>
+        <div class="kpi">
+          <div class="flex items-center justify-between gap-2"><span class="kpi-label">Evaluasi BIC</span><span class="kpi-ikon w-ungu">{{ ui.icon("jam", "h-[17px] w-[17px]") }}</span></div>
+          <div class="kpi-angka !text-[1.45rem]" x-text="res && res.n_eval.toLocaleString('id-ID')"></div>
+          
+        </div>
+        <div class="kpi">
+          <div class="flex items-center justify-between gap-2"><span class="kpi-label">T₀ / tingkat suhu</span><span class="kpi-ikon w-merah">{{ ui.icon("flame", "h-[17px] w-[17px]") }}</span></div>
+          <div class="kpi-angka !text-[1.45rem]" x-text="res && fmt(res.T0, 1) + ' / ' + res.levels"></div>
+          
+        </div>
+        <div class="kpi">
+          <div class="flex items-center justify-between gap-2"><span class="kpi-label">Waktu</span><span class="kpi-ikon w-teal">{{ ui.icon("pulse", "h-[17px] w-[17px]") }}</span></div>
+          <div class="kpi-angka !text-[1.45rem]" x-text="res && fmt(res.seconds, 2) + ' detik'"></div>
+          <div class="kpi-sub" x-text="res && res.new_models.toLocaleString('id-ID') + ' model baru'"></div>
+        </div>
       </div>
-      <p x-show="res" class="text-sm text-slate-600">Berhenti karena: <b x-text="res && res.stop_reason"></b></p>
 
-      <div x-show="res" class="rounded-lg bg-white p-4 shadow-sm">
+      <div x-show="res" class="card p-5">
+        <div class="kepala-kartu">
+          <div class="flex items-center gap-3"><span class="kpi-ikon w-biru">{{ ui.icon("chart", "h-[17px] w-[17px]") }}</span>
+            <div><h3 class="judul-kartu">Konvergensi BIC</h3><p class="sub-kartu">BIC solusi saat ini dan BIC terbaik menurut jumlah evaluasi</p></div></div>
+          <span class="pil p-abu">berhenti: <span x-text="res && res.stop_reason"></span></span>
+        </div>
         <div x-ref="chartBic" style="height: 320px"></div>
       </div>
-      <div x-show="res" class="rounded-lg bg-white p-4 shadow-sm">
-        <div x-ref="chartTemp" style="height: 280px"></div>
+      <div x-show="res" class="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <div class="card p-5">
+          {{ ui.judul("Jadwal suhu", "flame", "merah", "Suhu T turun bertahap, skala log") }}
+          <div x-ref="chartTemp" style="height: 240px"></div>
+        </div>
+        <div class="card p-5">
+          {{ ui.judul("Tingkat penerimaan", "pulse", "ungu", "Proporsi langkah yang diterima per tingkat suhu") }}
+          <div x-ref="chartTerima" style="height: 240px"></div>
+        </div>
       </div>
 
-      <div x-show="res" class="rounded-lg bg-white p-5 shadow-sm">
-        <h2 class="font-semibold">Model terpilih dan kinerjanya di data uji (2020 sampai sekarang)</h2>
-        <p class="mt-1 text-sm text-slate-600" x-show="res">
-          AUC latih <b x-text="res && fmt(res.evaluation.auc_train, 3)"></b>,
-          AUC uji <b x-text="res && fmt(res.evaluation.auc_test, 3)"></b>,
-          sensitivitas <b x-text="res && pct(res.evaluation.sensitivitas)"></b>,
-          spesifisitas <b x-text="res && pct(res.evaluation.spesifisitas)"></b>,
-          presisi <b x-text="res && pct(res.evaluation.presisi)"></b>
-        </p>
-        <div class="mt-3 flex flex-wrap gap-2">
+      <div x-show="res" class="card p-5">
+        {{ ui.judul("Model terpilih di data uji", "perisai", "hijau", "Kinerja 2020 sampai sekarang dengan variabel hasil run ini") }}
+        <div class="grid grid-cols-2 gap-3 sm:grid-cols-5">
+          <template x-for="[lab, nilai] in (res ? [['AUC latih', fmt(res.evaluation.auc_train, 3)], ['AUC uji', fmt(res.evaluation.auc_test, 3)],
+                                                 ['Sensitivitas', pct(res.evaluation.sensitivitas)], ['Spesifisitas', pct(res.evaluation.spesifisitas)],
+                                                 ['Presisi', pct(res.evaluation.presisi)]] : [])" :key="lab">
+            <div class="petak"><div class="petak-label" x-text="lab"></div><div class="petak-angka" x-text="nilai"></div></div>
+          </template>
+        </div>
+        <div class="mt-4 flex flex-wrap gap-1.5">
           <template x-for="v in (res ? res.evaluation.variables : [])" :key="v">
-            <span class="rounded-full bg-blue-50 px-2.5 py-1 font-mono text-xs text-blue-800 ring-1 ring-blue-200" x-text="v"></span>
+            <span class="pil p-biru font-mono !font-medium" x-text="v"></span>
           </template>
         </div>
       </div>
@@ -203,37 +222,38 @@ function saPage() {
       // Grafik 1: BIC solusi saat ini (bergejolak saat suhu tinggi) dan BIC terbaik
       const c1 = echarts.getInstanceByDom(this.$refs.chartBic) || echarts.init(this.$refs.chartBic);
       c1.setOption({
-        title: { text: "Konvergensi BIC", left: "center", textStyle: { fontSize: 14 } },
-        tooltip: { trigger: "axis" }, legend: { bottom: 0 },
-        grid: { left: 60, right: 20, top: 40, bottom: 60 },
+        tooltip: { trigger: "axis", valueFormatter: v => fmt(v, 2) }, legend: {},
+        grid: { left: 56, right: 16, top: 30, bottom: 44 },
         xAxis: { type: "value", name: "evaluasi BIC", nameLocation: "middle", nameGap: 28 },
         yAxis: { type: "value", name: "BIC", scale: true },
         series: [
-          { name: "BIC solusi saat ini", type: "line", showSymbol: false, lineStyle: { width: 1 },
-            color: "#94a3b8", data: h.map(r => [r.n_eval, r.bic_current]) },
+          { name: "BIC solusi saat ini", type: "line", showSymbol: false, smooth: false, lineStyle: { width: 1 },
+            color: "#b4b4bb", data: h.map(r => [r.n_eval, r.bic_current]) },
           { name: "BIC terbaik", type: "line", step: "end", showSymbol: false, lineStyle: { width: 2.5 },
             color: "#2563eb", data: h.map(r => [r.n_eval, r.bic_best]) },
         ],
       }, true);
 
-      // Grafik 2: suhu (skala log) dan proporsi langkah yang diterima
+      // Grafik 2 dan 3: suhu (skala log) dan proporsi langkah yang diterima, digambar terpisah
+      // karena satuannya berbeda (dua sumbu Y dalam satu grafik mudah menyesatkan)
       const c2 = echarts.getInstanceByDom(this.$refs.chartTemp) || echarts.init(this.$refs.chartTemp);
       c2.setOption({
-        title: { text: "Suhu dan tingkat penerimaan", left: "center", textStyle: { fontSize: 14 } },
-        tooltip: { trigger: "axis" }, legend: { bottom: 0 },
-        grid: { left: 60, right: 60, top: 40, bottom: 60 },
-        xAxis: { type: "value", name: "evaluasi BIC", nameLocation: "middle", nameGap: 28 },
-        yAxis: [
-          { type: "log", name: "suhu T" },
-          { type: "value", name: "penerimaan", min: 0, max: 1, axisLabel: { formatter: v => v * 100 + "%" } },
-        ],
-        series: [
-          { name: "suhu T", type: "line", showSymbol: false, color: "#dc2626", data: h.map(r => [r.n_eval, r.T]) },
-          { name: "proporsi diterima", type: "line", yAxisIndex: 1, showSymbol: false, color: "#16a34a",
-            lineStyle: { width: 1 }, data: h.map(r => [r.n_eval, r.acceptance]) },
-        ],
+        tooltip: { trigger: "axis", valueFormatter: v => fmt(v, 4) },
+        grid: { left: 56, right: 16, top: 12, bottom: 40 },
+        xAxis: { type: "value", name: "evaluasi BIC", nameLocation: "middle", nameGap: 26 },
+        yAxis: { type: "log" },
+        series: [{ name: "suhu T", type: "line", showSymbol: false, color: "#dc5a2c", data: h.map(r => [r.n_eval, r.T]) }],
       }, true);
-      [c1, c2].forEach(c => c.resize());   // PERBAIKAN-RESIZE: ukur ulang lebar wadah
+      const c3 = echarts.getInstanceByDom(this.$refs.chartTerima) || echarts.init(this.$refs.chartTerima);
+      c3.setOption({
+        tooltip: { trigger: "axis", valueFormatter: v => pct(v, 0) },
+        grid: { left: 44, right: 16, top: 12, bottom: 40 },
+        xAxis: { type: "value", name: "evaluasi BIC", nameLocation: "middle", nameGap: 26 },
+        yAxis: { type: "value", min: 0, max: 1, axisLabel: { formatter: v => Math.round(v * 100) + "%" } },
+        series: [{ name: "proporsi diterima", type: "line", showSymbol: false, smooth: false, color: "#7c3aed",
+                   data: h.map(r => [r.n_eval, r.acceptance]) }],
+      }, true);
+      [c1, c2, c3].forEach(c => c.resize());   // PERBAIKAN-RESIZE: ukur ulang lebar wadah
     },
   };
 }

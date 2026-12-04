@@ -80,6 +80,78 @@
     .isi-lab table tbody tr:hover td:last-child { border-radius: 0 .75rem .75rem 0; }
     .isi-lab code { background: #f4f4f5; border-radius: .4rem; padding: .05rem .35rem; font-size: .85em; }
 
+
+    /* ================= Komponen dasbor (dipakai lewat _ui.html) ================= */
+    :root { --hijau-l: #e8f5ee; --biru: #2563eb; --biru-l: #eaf1fe; --ungu: #7c3aed; --ungu-l: #f2edfe;
+            --kuning: #b45309; --kuning-l: #fef4e2; --teal: #0e7f8a; --teal-l: #e3f5f6; --merah: #c2410c; --merah-l: #fdeee6; }
+    .w-hijau { background: var(--hijau-l); color: var(--hijau); }  .w-biru { background: var(--biru-l); color: var(--biru); }
+    .w-ungu { background: var(--ungu-l); color: var(--ungu); }     .w-kuning { background: var(--kuning-l); color: var(--kuning); }
+    .w-teal { background: var(--teal-l); color: var(--teal); }     .w-merah { background: var(--merah-l); color: var(--merah); }
+
+    .kpi { display: flex; flex-direction: column; gap: .55rem; background: #fff; border-radius: 1.25rem; padding: 1.1rem 1.2rem 1.15rem;
+           box-shadow: 0 1px 2px rgba(0,0,0,.03); }
+    .kpi-label { display: inline-flex; align-items: center; gap: .35rem; font-size: .84rem; font-weight: 500; color: #71717a; }
+    .kpi-ikon { display: inline-flex; height: 2.15rem; width: 2.15rem; flex-shrink: 0; align-items: center; justify-content: center; border-radius: .8rem; }
+    .kpi-angka { font-size: 1.85rem; line-height: 1.1; font-weight: 600; letter-spacing: -.03em; color: #18181b; }
+    .kpi-angka small { font-size: .95rem; font-weight: 500; color: #a1a1aa; letter-spacing: 0; }
+    .kpi-sub { font-size: .8rem; color: #71717a; }
+
+    .pil { display: inline-flex; align-items: center; gap: .25rem; white-space: nowrap; border-radius: 9999px;
+           padding: .14rem .55rem; font-size: .75rem; font-weight: 600; line-height: 1.35; }
+    .p-hijau { background: var(--hijau-l); color: #146c41; } .p-biru { background: var(--biru-l); color: #1d4ed8; }
+    .p-ungu { background: var(--ungu-l); color: #6d28d9; }  .p-kuning { background: var(--kuning-l); color: #a1460a; }
+    .p-merah { background: var(--merah-l); color: #b3330a; } .p-abu { background: #f1f1f2; color: #52525b; }
+    .p-teal { background: var(--teal-l); color: #0b6b74; }
+
+    .kepala-kartu { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; margin-bottom: 1rem; }
+    .judul-kartu { display: flex; align-items: center; gap: .35rem; font-size: .98rem; font-weight: 600; color: #18181b; letter-spacing: -.01em; }
+    .sub-kartu { margin-top: .1rem; font-size: .8rem; color: #8b8b94; }
+
+    /* Penjelasan saat kursor diarahkan */
+    .bantu { position: relative; display: inline-flex; color: #b4b4bb; cursor: help; vertical-align: middle; }
+    .bantu:hover, .bantu:focus-visible { color: var(--hijau); outline: none; }
+    .bantu::after { content: none; position: absolute; left: 50%; top: calc(100% + 8px); z-index: 60; width: max-content; max-width: 19rem;
+                    transform: translate(-50%, -4px); background: #18181b; color: #fafafa; font-size: .78rem; font-weight: 400; line-height: 1.45;
+                    letter-spacing: 0; text-transform: none; padding: .55rem .7rem; border-radius: .7rem; white-space: normal; text-align: left;
+                    box-shadow: 0 12px 30px -12px rgba(0,0,0,.45); opacity: 0; pointer-events: none; transition: opacity .15s, transform .15s; }
+    /* Isi keterangan baru dibuat saat kursor diarahkan, supaya kotak tersembunyi tidak melebarkan halaman di ponsel */
+    .bantu:hover::after, .bantu:focus-visible::after { content: attr(data-bantu); opacity: 1; transform: translate(-50%, 0); }
+    .isi-lab .grid > * { min-width: 0; }
+
+    /* Tabel dasbor */
+    .isi-lab .tabel { width: 100%; border-collapse: separate; border-spacing: 0; font-size: .86rem; }
+    .isi-lab .tabel thead th { background: #f6f6f7; color: #71717a; font-weight: 500; font-size: .76rem; padding: .6rem .8rem; text-align: left; white-space: nowrap; }
+    .isi-lab .tabel thead th:first-child { border-radius: .7rem 0 0 .7rem; }
+    .isi-lab .tabel thead th:last-child { border-radius: 0 .7rem .7rem 0; }
+    .isi-lab .tabel thead tr.grup th { background: transparent; padding: 0 .8rem .35rem; font-size: .74rem; color: #a1a1aa; }
+    .isi-lab .tabel tbody td { padding: .72rem .8rem; border-bottom: 1px solid #f2f2f3; color: #3f3f46; vertical-align: middle; }
+    .isi-lab .tabel tbody tr:last-child td { border-bottom: 0; }
+    .isi-lab .tabel .n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .isi-lab .tabel td.utama { font-weight: 500; color: #18181b; }
+    .isi-lab .tabel tr.sorot td { background: #f1f8f4; color: #18181b; font-weight: 600; }
+    .isi-lab .tabel tr.sorot td:first-child { box-shadow: inset 3px 0 0 var(--hijau); border-radius: .5rem 0 0 .5rem; }
+    .isi-lab .tabel tr.sorot td:last-child { border-radius: 0 .5rem .5rem 0; }
+    .isi-lab .tabel tr.redup td { color: #a1a1aa; }
+    .isi-lab .tabel.rapat tbody td { padding-top: .5rem; padding-bottom: .5rem; }
+
+    /* Batang mini di dalam sel */
+    .batang { display: inline-block; width: 4.5rem; height: .4rem; border-radius: 9999px; background: #efeff1; overflow: hidden; vertical-align: middle; }
+    .batang > span { display: block; height: 100%; border-radius: 9999px; }
+    .b-hijau { background: var(--hijau); } .b-biru { background: var(--biru); } .b-ungu { background: var(--ungu); }
+    .b-kuning { background: #d97706; } .b-abu { background: #b4b4bb; } .b-merah { background: #dc5a2c; }
+
+    /* Tab halaman (segmented control) */
+    .tab-halaman { display: inline-flex; gap: .2rem; padding: .3rem; border-radius: 9999px; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.03); overflow-x: auto; max-width: 100%; min-width: 0; scrollbar-width: none; }
+    .tab-halaman button { display: inline-flex; align-items: center; gap: .45rem; white-space: nowrap; border-radius: 9999px; padding: .5rem 1rem;
+                          font-size: .86rem; font-weight: 500; color: #71717a; transition: background-color .15s, color .15s; }
+    .tab-halaman button:hover { color: #18181b; }
+    .tab-halaman button[aria-selected="true"] { background: #18181b; color: #fff; }
+
+    /* Kotak angka kecil di dalam kartu */
+    .petak { border-radius: 1rem; background: #f7f7f8; padding: .85rem 1rem; }
+    .petak-label { font-size: .76rem; color: #71717a; }
+    .petak-angka { margin-top: .15rem; font-size: 1.3rem; font-weight: 600; letter-spacing: -.02em; color: #18181b; }
+
     /* Keterangan ikon bilah samping */
     .tip { position: relative; }
     .tip::after { content: attr(data-tip); position: absolute; left: calc(100% + 16px); top: 50%;
@@ -92,33 +164,14 @@
     @media (max-width: 639px) {
       .isi-lab :is(.card, .rounded-lg.bg-white):is(.p-4, .p-5) { padding: 1.125rem; }
       .isi-lab .text-3xl { font-size: 1.5rem; line-height: 2rem; overflow-wrap: anywhere; }
+      .batang { display: none; }
+      .kpi-angka { font-size: 1.45rem; }
+      .bantu::after { max-width: 14rem; }
     }
   </style>
 </head>
 
-{# Ikon garis sederhana #}
-{% macro icon(name, ukuran="h-5 w-5") -%}
-<svg class="{{ ukuran }} shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round">
-  {%- if name == "home" %}<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>
-  {%- elif name == "pulse" %}<path d="M3 12h4l3-8 4 16 3-8h4"/>
-  {%- elif name == "chart" %}<path d="M4 19V5M4 19h16M8 15l3-4 3 2 5-6"/>
-  {%- elif name == "cube" %}<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z M12 12l8-4.5 M12 12v9 M12 12L4 7.5"/>
-  {%- elif name == "flame" %}<path d="M12 21c-4 0-6-2.7-6-6 0-4 4-6 4-10 3 2 8 5.5 8 10 0 3.3-2 6-6 6z"/>
-  {%- elif name == "dna" %}<path d="M7 3c0 6 10 6 10 12s-10 3-10 6 M17 3c0 6-10 6-10 12 M8 7h8 M8 17h8"/>
-  {%- elif name == "scale" %}<path d="M12 4v16 M5 8h14 M5 8l-3 6a3 3 0 0 0 6 0z M19 8l-3 6a3 3 0 0 0 6 0z M8 20h8"/>
-  {%- elif name == "sliders" %}<path d="M4 6h10 M18 6h2 M4 12h4 M12 12h8 M4 18h12 M20 18h0 M16 4v4 M10 10v4 M18 16v4"/>
-  {%- elif name == "refresh" %}<path d="M20 11a8 8 0 0 0-14.9-4M4 4v4h4 M4 13a8 8 0 0 0 14.9 4M20 20v-4h-4"/>
-  {%- elif name == "book" %}<path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z M19 19v2H6"/>
-  {%- elif name == "globe" %}<path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z M3 12h18 M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z"/>
-  {%- elif name == "keluar" %}<path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3 M10 16l4-4-4-4 M14 12H4"/>
-  {%- elif name == "kalender" %}<path d="M4 6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z M4 10h16 M8 2v4 M16 2v4"/>
-  {%- elif name == "bawah" %}<path d="M6 9l6 6 6-6"/>
-  {%- elif name == "tanya" %}<path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6v.6 M12 17h.01"/>
-  {%- elif name == "grid" %}<path d="M4 4h6v6H4z M14 4h6v6h-6z M4 14h6v6H4z M14 14h6v6h-6z"/>
-  {%- elif name == "sinyal" %}<path d="M4 18h3V11H4z M10.5 18h3V6h-3z M17 18h3V14h-3z"/>
-  {%- endif %}
-</svg>
-{%- endmacro %}
+{% from "_ui.html" import icon %}
 
 {# Nama pendek untuk menu atas; nama lengkap tetap dipakai sebagai judul di halaman #}
 {% set PENDEK = {"Model Peringatan": "Model", "Perbandingan SA vs GA": "Perbandingan", "Parameter & Skenario": "Parameter"} %}
@@ -192,13 +245,12 @@
   </header>
   </div>
 
-  <!-- Sapaan dan info data -->
+  <!-- Kepala halaman: judul dan keterangan singkat diisi tiap halaman lewat blok "judul" dan "sub" -->
   <div class="mt-6 flex flex-wrap items-end justify-between gap-3 lg:pl-[72px]">
-    <div>
-      <h2 class="text-[1.6rem] font-semibold leading-tight tracking-[-.02em] text-slate-900 lg:text-[1.85rem]">
-        Selamat datang kembali, <span class="font-medium text-slate-400">{{ user }}</span>
-      </h2>
-      <p class="mt-1 text-[.85rem] text-slate-500">Laboratorium seleksi variabel EWS dengan Simulated Annealing dan Genetic Algorithm</p>
+    <div class="min-w-0">
+      <div class="text-[.8rem] font-medium text-slate-400">Halo, {{ user }}</div>
+      <h1 class="mt-0.5 text-[1.6rem] font-semibold leading-tight tracking-[-.025em] text-slate-900 lg:text-[1.8rem]">{% block judul %}Laboratorium Model{% endblock %}</h1>
+      <p class="mt-1 max-w-3xl text-[.86rem] text-slate-500">{% block sub %}Seleksi variabel EWS dengan Simulated Annealing dan Genetic Algorithm{% endblock %}</p>
     </div>
     <div class="flex flex-wrap items-center gap-2">
       <span class="flex items-center gap-2 rounded-full px-3.5 py-2 text-[.8rem] font-medium
@@ -333,6 +385,29 @@
       return c;
     };
   })();
+
+  // Tab dalam halaman (dipakai Model dan Perbandingan). Tab aktif disimpan di alamat (#nama-tab),
+  // jadi bisa dibagikan dan tetap terbuka saat halaman dimuat ulang.
+  function tabHalaman(daftar) {
+    return {
+      daftar, tab: daftar[0].id,
+      mulai() {
+        const h = location.hash.slice(1);
+        if (daftar.some(t => t.id === h)) this.tab = h;
+        this.ukurUlang();
+      },
+      pilih(id) {
+        this.tab = id;
+        history.replaceState(null, "", id === daftar[0].id ? location.pathname : "#" + id);
+        this.ukurUlang();
+      },
+      // Grafik di tab yang tadinya tersembunyi berukuran nol; hitung ulang setelah tab tampil
+      ukurUlang() {
+        this.$nextTick(() => document.querySelectorAll("[_echarts_instance_]")
+          .forEach(el => echarts.getInstanceByDom(el).resize()));
+      },
+    };
+  }
 
   // Riwayat run SA/GA disimpan di localStorage browser, supaya hasil tidak hilang saat pindah halaman.
   // Disimpan per metode (kunci "lab:sa:v1" / "lab:ga:v1"), paling banyak 5 run terakhir.

@@ -1,218 +1,242 @@
 {% extends "base.html" %}
 {% block title %}Perbandingan SA vs GA - Dashboard SA & GA{% endblock %}
+{% import "_ui.html" as ui %}
 {% block crumb %}Laboratorium Model / <b class="text-slate-700">Perbandingan SA vs GA</b>{% endblock %}
 
 {% macro angka(v, d=1) -%}
 {{ ("{:,.%df}" % d).format(v).replace(",", "X").replace(".", ",").replace("X", ".") }}
 {%- endmacro %}
 
-{% block content %}
-<h1 class="text-2xl font-semibold">Perbandingan SA dan GA</h1>
+{% block judul %}Perbandingan SA dan GA{% endblock %}
+{% block sub %}30 replikasi per metode dengan seed, anggaran evaluasi BIC, dan parameter bawaan yang sama.{% endblock %}
 
+{% block content %}
 {% if not data %}
-  <div class="mt-6 rounded-lg bg-white p-8 text-slate-500 shadow-sm">
+  <div class="card p-8 text-center text-slate-500">
     Belum ada hasil. Jalankan <code>python src/compare.py</code> terlebih dahulu.
   </div>
 {% else %}
 {% set sa = data.summary | selectattr("algo", "equalto", "SA") | first %}
 {% set ga = data.summary | selectattr("algo", "equalto", "GA") | first %}
-<p class="mt-2 max-w-3xl text-slate-600">
-  Rancangan: {{ sa.replikasi }} replikasi per metode dengan seed yang sama, anggaran evaluasi BIC yang sama,
-  parameter bawaan. Keberhasilan = mencapai BIC* = {{ "%.2f"|format(data.bic_star) }} (BIC terbaik dari semua run).
-  Hasil dibaca dari <code>results/compare_runs.csv</code> (tahap 6).
-</p>
+{% set L = data.lanjut %}
+{% set KB = L.kurva_berhasil %}
+{% set VS = "<small> vs </small>"|safe %}{% set PCT = "%"|safe %}
+{% set TABS = [{"id": "hasil", "nama": "Kualitas dan efisiensi"}, {"id": "konvergensi", "nama": "Konvergensi"}, {"id": "variabel", "nama": "Kestabilan variabel"}] %}
 
-<div class="mt-6 grid grid-cols-1 gap-6 xl:grid-cols-5">
-  <!-- Tabel ringkasan -->
-  <div class="rounded-lg bg-white p-5 shadow-sm xl:col-span-3">
-    <h2 class="font-semibold">Ringkasan</h2>
-    <table class="mt-3 w-full text-sm">
-      <thead class="border-b text-left text-slate-500">
-        <tr><th class="py-2">Ukuran</th><th class="text-right text-blue-700">SA</th><th class="text-right text-sky-700">GA</th></tr>
-      </thead>
-      <tbody class="divide-y">
-        <tr><td class="py-2">Rata-rata BIC</td><td class="text-right">{{ "%.2f"|format(sa.rata_bic) }}</td><td class="text-right">{{ "%.2f"|format(ga.rata_bic) }}</td></tr>
-        <tr><td class="py-2">Simpangan baku BIC</td><td class="text-right">{{ "%.2f"|format(sa.sd_bic) }}</td><td class="text-right">{{ "%.2f"|format(ga.sd_bic) }}</td></tr>
-        <tr><td class="py-2">BIC terburuk</td><td class="text-right">{{ "%.2f"|format(sa.terburuk) }}</td><td class="text-right">{{ "%.2f"|format(ga.terburuk) }}</td></tr>
-        <tr><td class="py-2">Tingkat keberhasilan</td><td class="text-right">{{ "%.0f"|format(sa.keberhasilan * 100) }}%</td><td class="text-right">{{ "%.0f"|format(ga.keberhasilan * 100) }}%</td></tr>
-        <tr><td class="py-2">Rata-rata jumlah variabel</td><td class="text-right">{{ "%.1f"|format(sa.jumlah_variabel) }}</td><td class="text-right">{{ "%.1f"|format(ga.jumlah_variabel) }}</td></tr>
-        <tr><td class="py-2">Evaluasi s.d. solusi terbaik</td><td class="text-right">{{ "%.0f"|format(sa.eval_ke_terbaik) }}</td><td class="text-right">{{ "%.0f"|format(ga.eval_ke_terbaik) }}</td></tr>
-        <tr><td class="py-2">Evaluasi terpakai</td><td class="text-right">{{ "%.0f"|format(sa.eval_terpakai) }}</td><td class="text-right">{{ "%.0f"|format(ga.eval_terpakai) }}</td></tr>
-        <tr><td class="py-2">Waktu per run (detik)</td><td class="text-right">{{ "%.2f"|format(sa.detik) }}</td><td class="text-right">{{ "%.2f"|format(ga.detik) }}</td></tr>
-      </tbody>
-    </table>
+<div x-data='tabHalaman({{ TABS|tojson }})' x-init="mulai()">
+
+<!-- ================= Angka utama ================= -->
+<div class="grid grid-cols-2 gap-4 xl:grid-cols-4">
+  {{ ui.kpi("target", "hijau", "BIC terbaik (BIC*)", angka(data.bic_star, 2),
+            sub=(L.berhasil.SA.k + L.berhasil.GA.k) ~ " dari " ~ (L.berhasil.SA.n + L.berhasil.GA.n) ~ " run mencapainya",
+            bantu="BIC terkecil dari semua run SA dan GA. Run dianggap berhasil bila mencapai nilai ini.") }}
+  {{ ui.kpi("perisai", "biru", "Tingkat keberhasilan", angka(sa.keberhasilan * 100, 0) ~ PCT ~ VS ~ angka(ga.keberhasilan * 100, 0) ~ PCT,
+            sub="SA vs GA, uji Fisher p " ~ angka(L.berhasil.fisher_p, 3),
+            lencana="setara" if L.berhasil.fisher_p >= 0.05 else "berbeda", warna_lencana="abu" if L.berhasil.fisher_p >= 0.05 else "kuning") }}
+  {{ ui.kpi("jam", "ungu", "Evaluasi sampai terbaik", angka(sa.eval_ke_terbaik, 0) ~ VS ~ angka(ga.eval_ke_terbaik, 0),
+            sub="GA " ~ angka(sa.eval_ke_terbaik / ga.eval_ke_terbaik, 1) ~ " kali lebih hemat evaluasi",
+            lencana="nyata" if data.tests.eval_to_best < 0.05 else "setara", warna_lencana="ungu" if data.tests.eval_to_best < 0.05 else "abu") }}
+  {{ ui.kpi("pulse", "kuning", "Waktu per run", angka(sa.detik, 2) ~ VS ~ angka(ga.detik, 2),
+            sub="detik, SA vs GA") }}
+</div>
+
+<!-- ================= Tab ================= -->
+<div class="mt-6 flex flex-wrap items-center justify-between gap-3">
+  <div class="tab-halaman" role="tablist">
+    <template x-for="t in daftar" :key="t.id">
+      <button type="button" role="tab" :aria-selected="tab === t.id" @click="pilih(t.id)" x-text="t.nama"></button>
+    </template>
   </div>
-
-  <!-- Uji statistik dan ukuran efek -->
-  {% set L = data.lanjut %}
-  <div class="rounded-lg bg-white p-5 shadow-sm xl:col-span-2">
-    <h2 class="font-semibold">Uji statistik dan ukuran efek</h2>
-    <p class="mt-1 text-sm text-slate-500">
-      p-value menjawab "apakah berbeda", A12 menjawab "seberapa besar bedanya".
-      A12 = peluang satu run SA bernilai lebih besar daripada satu run GA (0,5 berarti setara).
-    </p>
-    {% for col, judul, kunci in [("bic", "Kualitas solusi (BIC akhir)", "bic"), ("eval_to_best", "Efisiensi (evaluasi sampai terbaik)", "eval")] %}
-      {% set pv = data.tests[col] %}
-      {% set e = L.efek[kunci] %}
-      <div class="mt-3 rounded-xl p-4 {{ 'bg-amber-50' if pv < 0.05 else 'bg-slate-50' }}">
-        <div class="flex items-baseline justify-between gap-3">
-          <div class="text-sm font-medium text-slate-700">{{ judul }}</div>
-          <span class="rounded-full px-2.5 py-0.5 text-xs font-medium {{ 'bg-amber-100 text-amber-800' if pv < 0.05 else 'bg-white text-slate-600' }}">
-            {{ "berbeda nyata" if pv < 0.05 else "tidak berbeda nyata" }}</span>
-        </div>
-        <div class="mt-2 grid grid-cols-2 gap-3">
-          <div><div class="text-xs text-slate-500">Mann-Whitney</div>
-               <div class="text-lg font-semibold">p = {{ ("%.2g"|format(pv)) if pv < 0.001 else angka(pv, 3) }}</div></div>
-          <div><div class="text-xs text-slate-500">Ukuran efek A12</div>
-               <div class="text-lg font-semibold">{{ angka(e.a12, 3) }} <span class="text-sm font-normal text-slate-500">({{ e.besar }})</span></div></div>
-        </div>
-        <p class="mt-2 text-sm leading-snug text-slate-600">
-          {% if kunci == "eval" %}
-            Pada {{ angka(e.a12 * 100, 1) }}% pasangan run, SA membutuhkan evaluasi lebih banyak daripada GA untuk mencapai solusi terbaiknya.
-          {% else %}
-            BIC akhir SA dan GA praktis setara; sebagian besar run keduanya berakhir tepat di BIC*.
-          {% endif %}
-        </p>
-      </div>
-    {% endfor %}
-    <div class="mt-3 rounded-xl bg-slate-50 p-4">
-      <div class="text-sm font-medium text-slate-700">Tingkat keberhasilan (uji eksak Fisher)</div>
-      <div class="mt-1 text-lg font-semibold">p = {{ angka(L.berhasil.fisher_p, 3) }}</div>
-      <p class="mt-1 text-sm leading-snug text-slate-600">
-        {{ L.berhasil.SA.k }} dari {{ L.berhasil.SA.n }} run SA dan {{ L.berhasil.GA.k }} dari {{ L.berhasil.GA.n }} run GA mencapai BIC*.
-        Selisih ini {{ "tidak " if L.berhasil.fisher_p >= 0.05 else "" }}berbeda nyata.
-      </p>
-    </div>
+  <div class="flex items-center gap-4 text-[.8rem] text-slate-500">
+    <span class="flex items-center gap-1.5"><span class="h-2.5 w-2.5 rounded-full bg-[#2563eb]"></span>Simulated Annealing</span>
+    <span class="flex items-center gap-1.5"><span class="h-2.5 w-2.5 rounded-full bg-[#1f8a55]"></span>Genetic Algorithm</span>
   </div>
 </div>
 
-<!-- ================= Peluang berhasil menurut anggaran ================= -->
-{% set KB = L.kurva_berhasil %}
-<div class="mt-6 grid grid-cols-1 gap-6 xl:grid-cols-5">
-  <div class="rounded-lg bg-white p-5 shadow-sm xl:col-span-3">
-    <h2 class="font-semibold">Peluang mencapai BIC* menurut anggaran evaluasi</h2>
-    <p class="mt-1 text-sm text-slate-500">
-      Persentase run yang sudah menemukan BIC* paling lambat pada evaluasi ke-x. Makin cepat kurva naik, makin efisien metodenya.
-      {% if KB.titik.GA.separuh and KB.titik.SA.separuh %}
-        Separuh run GA sudah berhasil pada evaluasi ke-{{ angka(KB.titik.GA.separuh, 0) }}, SA baru pada evaluasi ke-{{ angka(KB.titik.SA.separuh, 0) }}.
-      {% endif %}
-    </p>
-    <div id="chartBerhasil" class="mt-2" style="height: 300px"></div>
-  </div>
-
-  <div class="rounded-lg bg-white p-5 shadow-sm xl:col-span-2">
-    <h2 class="font-semibold">Tingkat keberhasilan dengan selang 95%</h2>
-    <p class="mt-1 text-sm text-slate-500">Selang Wilson. Dengan {{ L.berhasil.SA.n }} replikasi selangnya masih lebar, jadi selisih beberapa persen belum bermakna.</p>
-    <div class="mt-5 space-y-5">
-      {% for algo, warna, latar in [("SA", "bg-blue-600", "bg-blue-100"), ("GA", "bg-sky-600", "bg-sky-100")] %}
-        {% set b = L.berhasil[algo] %}
-        <div>
-          <div class="flex items-baseline justify-between text-sm">
-            <span class="font-medium {{ 'text-blue-700' if algo == 'SA' else 'text-sky-700' }}">{{ algo }}</span>
-            <span class="text-slate-600"><b class="text-slate-900">{{ angka(b.p * 100, 0) }}%</b>, selang {{ angka(b.lo * 100, 0) }}% sampai {{ angka(b.hi * 100, 0) }}%</span>
-          </div>
-          <div class="relative mt-2 h-2.5 rounded-full bg-slate-100">
-            <span class="absolute inset-y-0 rounded-full {{ latar }}" style="left: {{ b.lo * 100 }}%; width: {{ (b.hi - b.lo) * 100 }}%"></span>
-            <span class="absolute top-1/2 h-4 w-4 -translate-x-1/2 -translate-y-1/2 rounded-full {{ warna }} ring-[3px] ring-white" style="left: {{ b.p * 100 }}%"></span>
-          </div>
-        </div>
-      {% endfor %}
-      <div class="flex justify-between text-xs text-slate-400"><span>0%</span><span>50%</span><span>100%</span></div>
-    </div>
-    <table class="mt-5 w-full text-sm">
-      <thead class="text-left"><tr><th class="py-1.5">Anggaran evaluasi</th><th class="text-right text-blue-700">SA</th><th class="text-right text-sky-700">GA</th></tr></thead>
+<!-- ================= 1. Kualitas dan efisiensi ================= -->
+<section x-show="tab === 'hasil'" x-cloak class="mt-4 grid grid-cols-1 gap-4 xl:grid-cols-12">
+  <div class="card p-5 xl:col-span-5">
+    {{ ui.judul("Ringkasan 30 replikasi", "grid", "hijau", "Nilai yang lebih baik ditebalkan",
+                bantu="Dibaca dari results/compare_runs.csv (tahap 6).") }}
+    <table class="tabel">
+      <thead><tr><th>Ukuran</th><th class="n"><span class="text-[#2563eb]">SA</span></th><th class="n"><span class="text-[#1f8a55]">GA</span></th></tr></thead>
       <tbody>
-        {% for e in [1000, 2000, 3000, L.anggaran] %}
-          <tr><td class="py-1.5">{{ angka(e, 0) }}</td>
-              <td class="text-right">{{ angka(KB.titik.SA.pada[e] * 100, 0) }}%</td>
-              <td class="text-right">{{ angka(KB.titik.GA.pada[e] * 100, 0) }}%</td></tr>
+        {% for label, a, b, d, arah, akhir in [
+            ("Rata-rata BIC", sa.rata_bic, ga.rata_bic, 2, "rendah", ""),
+            ("Simpangan baku BIC", sa.sd_bic, ga.sd_bic, 2, "rendah", ""),
+            ("BIC terburuk", sa.terburuk, ga.terburuk, 2, "rendah", ""),
+            ("Tingkat keberhasilan", sa.keberhasilan * 100, ga.keberhasilan * 100, 0, "tinggi", "%"),
+            ("Rata-rata jumlah variabel", sa.jumlah_variabel, ga.jumlah_variabel, 1, "", ""),
+            ("Evaluasi sampai terbaik", sa.eval_ke_terbaik, ga.eval_ke_terbaik, 0, "rendah", ""),
+            ("Evaluasi terpakai", sa.eval_terpakai, ga.eval_terpakai, 0, "rendah", ""),
+            ("Waktu per run (detik)", sa.detik, ga.detik, 2, "rendah", "")] %}
+          {% set sa_lebih = (arah == "rendah" and a < b) or (arah == "tinggi" and a > b) %}
+          {% set ga_lebih = (arah == "rendah" and b < a) or (arah == "tinggi" and b > a) %}
+          <tr>
+            <td class="utama">{{ label }}</td>
+            <td class="n {{ 'font-semibold text-[#1d4ed8]' if sa_lebih else 'text-slate-500' }}">{{ angka(a, d) }}{{ akhir }}</td>
+            <td class="n {{ 'font-semibold text-[#146c41]' if ga_lebih else 'text-slate-500' }}">{{ angka(b, d) }}{{ akhir }}</td>
+          </tr>
         {% endfor %}
       </tbody>
     </table>
   </div>
-</div>
 
-<div class="mt-6 rounded-lg bg-white p-4 shadow-sm">
-  <div id="chartCurve" style="height: 360px"></div>
-  <p class="px-2 text-xs text-slate-500">Garis = rata-rata BIC terbaik antarreplikasi; pita = persentil 10 sampai 90.</p>
-</div>
+  <div class="card p-5 xl:col-span-7">
+    {{ ui.judul("Uji statistik dan ukuran efek", "scale", "ungu", "p menjawab apakah berbeda, A12 menjawab seberapa besar",
+                bantu="A12 = peluang satu run SA bernilai lebih besar daripada satu run GA. 0,5 berarti setara.") }}
+    <div class="space-y-3">
+      {% for col, judul, kunci, ikon, warna in [("bic", "Kualitas solusi", "bic", "target", "hijau"), ("eval_to_best", "Efisiensi pencarian", "eval", "jam", "ungu")] %}
+        {% set pv = data.tests[col] %}{% set e = L.efek[kunci] %}
+        <div class="flex items-center gap-4 rounded-2xl bg-[#f7f7f8] p-4">
+          <span class="kpi-ikon w-{{ warna }}">{{ ui.icon(ikon, "h-[18px] w-[18px]") }}</span>
+          <div class="min-w-0 flex-1">
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="text-[.9rem] font-semibold text-slate-900">{{ judul }}</span>
+              {{ ui.pil("berbeda nyata" if pv < 0.05 else "tidak berbeda nyata", "kuning" if pv < 0.05 else "abu") }}
+            </div>
+            <div class="mt-0.5 text-[.8rem] text-slate-500">
+              {% if kunci == "eval" %}Pada {{ angka(e.a12 * 100, 1) }}% pasangan run, SA butuh evaluasi lebih banyak.
+              {% else %}BIC akhir praktis setara; sebagian besar run berakhir di BIC*.{% endif %}
+            </div>
+          </div>
+          <div class="grid shrink-0 grid-cols-2 gap-5 text-right">
+            <div><div class="text-[.72rem] text-slate-500">Mann-Whitney p</div>
+                 <div class="text-[1.05rem] font-semibold tabular-nums text-slate-900">{{ ("%.1e"|format(pv)).replace(".", ",") if pv < 0.001 else angka(pv, 3) }}</div></div>
+            <div><div class="text-[.72rem] text-slate-500">A12, {{ e.besar }}</div>
+                 <div class="text-[1.05rem] font-semibold tabular-nums text-slate-900">{{ angka(e.a12, 3) }}</div></div>
+          </div>
+        </div>
+      {% endfor %}
+      <div class="flex items-center gap-4 rounded-2xl bg-[#f7f7f8] p-4">
+        <span class="kpi-ikon w-biru">{{ ui.icon("perisai", "h-[18px] w-[18px]") }}</span>
+        <div class="min-w-0 flex-1">
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="text-[.9rem] font-semibold text-slate-900">Tingkat keberhasilan</span>
+            {{ ui.pil("berbeda nyata" if L.berhasil.fisher_p < 0.05 else "tidak berbeda nyata", "kuning" if L.berhasil.fisher_p < 0.05 else "abu") }}
+          </div>
+          <div class="mt-0.5 text-[.8rem] text-slate-500">{{ L.berhasil.SA.k }} dari {{ L.berhasil.SA.n }} run SA dan {{ L.berhasil.GA.k }} dari {{ L.berhasil.GA.n }} run GA mencapai BIC*.</div>
+        </div>
+        <div class="shrink-0 text-right"><div class="text-[.72rem] text-slate-500">Fisher p</div>
+             <div class="text-[1.05rem] font-semibold tabular-nums text-slate-900">{{ angka(L.berhasil.fisher_p, 3) }}</div></div>
+      </div>
+    </div>
+    <div class="mt-4 flex gap-3 rounded-2xl bg-sky-50 p-4 text-[.86rem] leading-snug text-sky-950">
+      {{ ui.icon("lampu", "mt-0.5 h-[18px] w-[18px] text-[#1f8a55]") }}
+      <span>Kualitas solusi SA dan GA setara, tetapi GA menemukan solusi terbaik sekitar
+        {{ angka(sa.eval_ke_terbaik / ga.eval_ke_terbaik, 1) }} kali lebih cepat dalam jumlah evaluasi.</span>
+    </div>
+  </div>
 
-<div class="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-2">
-  <div class="rounded-lg bg-white p-4 shadow-sm"><div id="chartBoxEval" style="height: 300px"></div></div>
-  <div class="rounded-lg bg-white p-4 shadow-sm"><div id="chartBoxBic" style="height: 300px"></div></div>
-</div>
+  <div class="card p-5 xl:col-span-7">
+    {{ ui.judul("Peluang mencapai BIC* menurut anggaran", "chart", "hijau",
+                ("Separuh run GA berhasil di evaluasi ke-" ~ angka(KB.titik.GA.separuh, 0) ~ ", SA di ke-" ~ angka(KB.titik.SA.separuh, 0)) if KB.titik.GA.separuh and KB.titik.SA.separuh else "Persentase run yang sudah menemukan BIC*",
+                bantu="Persentase run yang sudah menemukan BIC* paling lambat pada evaluasi ke-x. Makin cepat kurva naik, makin efisien metodenya.") }}
+    <div id="chartBerhasil" style="height: 300px"></div>
+  </div>
 
-<!-- ================= Kestabilan seleksi variabel ================= -->
+  <div class="card p-5 xl:col-span-5">
+    {{ ui.judul("Keberhasilan dengan selang 95%", "perisai", "biru", "Selang Wilson dari " ~ L.berhasil.SA.n ~ " replikasi",
+                bantu="Selang masih lebar, jadi selisih beberapa persen antara SA dan GA belum bermakna.") }}
+    <div class="space-y-5">
+      {% for algo, warna, latar in [("SA", "#2563eb", "#dbe6fd"), ("GA", "#1f8a55", "#cfe9da")] %}
+        {% set b = L.berhasil[algo] %}
+        <div>
+          <div class="flex items-baseline justify-between text-[.84rem]">
+            <span class="font-semibold" style="color: {{ warna }}">{{ algo }}</span>
+            <span class="text-slate-500"><b class="text-[1rem] text-slate-900">{{ angka(b.p * 100, 0) }}%</b>, {{ angka(b.lo * 100, 0) }}% sampai {{ angka(b.hi * 100, 0) }}%</span>
+          </div>
+          <div class="relative mt-2 h-3 rounded-full bg-slate-100">
+            <span class="absolute inset-y-0 rounded-full" style="background: {{ latar }}; left: {{ b.lo * 100 }}%; width: {{ (b.hi - b.lo) * 100 }}%"></span>
+            <span class="absolute top-1/2 h-4 w-4 -translate-x-1/2 -translate-y-1/2 rounded-full ring-[3px] ring-white" style="background: {{ warna }}; left: {{ b.p * 100 }}%"></span>
+          </div>
+        </div>
+      {% endfor %}
+      <div class="flex justify-between text-[.72rem] text-slate-400"><span>0%</span><span>50%</span><span>100%</span></div>
+    </div>
+    <table class="tabel rapat mt-4">
+      <thead><tr><th>Anggaran evaluasi</th><th class="n">SA</th><th class="n">GA</th></tr></thead>
+      <tbody>
+        {% for e in [1000, 2000, 3000, L.anggaran] %}
+          <tr><td class="utama">{{ angka(e, 0) }}</td>
+              <td class="n">{{ ui.batang(KB.titik.SA.pada[e], "biru") }}<span class="ml-2 inline-block w-9">{{ angka(KB.titik.SA.pada[e] * 100, 0) }}%</span></td>
+              <td class="n">{{ ui.batang(KB.titik.GA.pada[e], "hijau") }}<span class="ml-2 inline-block w-9">{{ angka(KB.titik.GA.pada[e] * 100, 0) }}%</span></td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<!-- ================= 2. Konvergensi ================= -->
+<section x-show="tab === 'konvergensi'" x-cloak class="mt-4 grid grid-cols-1 gap-4 xl:grid-cols-12">
+  <div class="card p-5 xl:col-span-12">
+    {{ ui.judul("Kurva konvergensi", "chart", "hijau", "BIC terbaik rata-rata menurut jumlah evaluasi; pita = persentil 10 sampai 90") }}
+    <div id="chartCurve" style="height: 380px"></div>
+  </div>
+  <div class="card p-5 xl:col-span-6">
+    {{ ui.judul("Evaluasi sampai solusi terbaik", "jam", "ungu", "Efisiensi: makin rendah makin baik") }}
+    <div id="chartBoxEval" style="height: 300px"></div>
+  </div>
+  <div class="card p-5 xl:col-span-6">
+    {{ ui.judul("BIC akhir", "target", "biru", "Kualitas solusi: makin rendah makin baik") }}
+    <div id="chartBoxBic" style="height: 300px"></div>
+  </div>
+</section>
+
+<!-- ================= 3. Kestabilan variabel ================= -->
 {% set FR = L.frekuensi %}
 {% set selalu = FR | selectattr("semua", "ge", 1.0) | list %}
 {% set tidak = FR | selectattr("semua", "le", 0.0) | list %}
 {% set goyah = FR | rejectattr("semua", "ge", 1.0) | rejectattr("semua", "le", 0.0) | list %}
 {% set K = L.keragaman %}
-<h2 class="mt-8 text-lg font-semibold text-slate-900">Kestabilan seleksi variabel</h2>
-<p class="mt-1 max-w-3xl text-sm text-slate-500">
-  Dihitung dari solusi akhir {{ data.lanjut.berhasil.SA.n + data.lanjut.berhasil.GA.n }} run. Variabel yang selalu terpilih adalah inti model;
-  variabel yang hanya kadang terpilih menunjukkan bagian model yang paling mudah berubah.
-</p>
+<section x-show="tab === 'variabel'" x-cloak class="mt-4 grid grid-cols-1 gap-4 xl:grid-cols-12">
+  <div class="grid grid-cols-3 gap-4 xl:col-span-12">
+    {{ ui.kpi("perisai", "hijau", "Selalu terpilih", selalu|length, sub="di semua " ~ (L.berhasil.SA.n + L.berhasil.GA.n) ~ " run") }}
+    {{ ui.kpi("lapis", "kuning", "Kadang terpilih", goyah|length, sub="bagian model yang mudah berubah") }}
+    {{ ui.kpi("grid", "teal", "Solusi akhir berbeda", K.jumlah_berbeda, sub="SA " ~ K.per_algo.SA.berbeda ~ ", GA " ~ K.per_algo.GA.berbeda) }}
+  </div>
 
-<div class="mt-4 grid grid-cols-1 gap-6 xl:grid-cols-5">
-  <div class="rounded-lg bg-white p-5 shadow-sm xl:col-span-3">
-    <div class="grid grid-cols-3 gap-3">
-      <div class="rounded-xl bg-sky-50 p-3"><div class="text-2xl font-semibold text-sky-800">{{ selalu|length }}</div><div class="text-sm text-sky-900">selalu terpilih</div></div>
-      <div class="rounded-xl bg-amber-50 p-3"><div class="text-2xl font-semibold text-amber-800">{{ goyah|length }}</div><div class="text-sm text-amber-900">kadang terpilih</div></div>
-      <div class="rounded-xl bg-slate-50 p-3"><div class="text-2xl font-semibold text-slate-700">{{ tidak|length }}</div><div class="text-sm text-slate-600">tidak pernah terpilih</div></div>
-    </div>
-
-    {% if goyah %}
-      <h3 class="mt-5 text-sm font-semibold text-slate-800">Variabel yang kadang terpilih</h3>
-      <p class="text-sm text-slate-500">Persentase run yang memilihnya. Tanda bintang berarti ada di solusi terbaik (BIC*).</p>
-      <div id="chartGoyah" class="mt-1" style="height: {{ 70 + goyah|length * 44 }}px"></div>
-    {% endif %}
-
-    <h3 class="mt-4 text-sm font-semibold text-slate-800">Selalu terpilih di semua run</h3>
+  <div class="card p-5 xl:col-span-7">
+    {{ ui.judul("Variabel yang kadang terpilih", "sinyal", "kuning", "Persentase run yang memilihnya. Bintang = ada di solusi terbaik") }}
+    {% if goyah %}<div id="chartGoyah" style="height: {{ 20 + goyah|length * 52 }}px"></div>{% endif %}
+    <div class="mt-4 text-[.84rem] font-semibold text-slate-800">Selalu terpilih</div>
     <div class="mt-2 flex flex-wrap gap-1.5">
-      {% for f in selalu %}<span class="rounded-full bg-sky-50 px-2.5 py-1 text-xs text-sky-800 ring-1 ring-sky-200">{{ f.label }}</span>{% endfor %}
+      {% for f in selalu %}{{ ui.pil(f.label, "hijau") }}{% endfor %}
     </div>
-    <details class="mt-4 text-sm">
+    <details class="mt-4 text-[.84rem]">
       <summary class="cursor-pointer text-slate-500 hover:text-slate-800">Tidak pernah terpilih ({{ tidak|length }} variabel)</summary>
-      <div class="mt-2 flex flex-wrap gap-1.5">
-        {% for f in tidak %}<span class="rounded-full bg-slate-100 px-2.5 py-1 text-xs text-slate-600">{{ f.label }}</span>{% endfor %}
-      </div>
+      <div class="mt-2 flex flex-wrap gap-1.5">{% for f in tidak %}{{ ui.pil(f.label, "abu") }}{% endfor %}</div>
     </details>
   </div>
 
-  <div class="rounded-lg bg-white p-5 shadow-sm xl:col-span-2">
-    <h2 class="font-semibold">Keragaman solusi akhir</h2>
+  <div class="flex flex-col gap-4 xl:col-span-5">
     {% set gagal = K.per_algo.SA.jarak[1:]|sum + K.per_algo.GA.jarak[1:]|sum %}
     {% set satu = K.per_algo.SA.jarak[1] + K.per_algo.GA.jarak[1] %}
-    <p class="mt-1 text-sm leading-snug text-slate-600">
-      {{ data.lanjut.berhasil.SA.n + data.lanjut.berhasil.GA.n }} run berakhir di <b>{{ K.jumlah_berbeda }} solusi berbeda</b>
-      (SA {{ K.per_algo.SA.berbeda }}, GA {{ K.per_algo.GA.berbeda }}).
-      {% if gagal and satu == 0 %}
-        Tidak ada run gagal yang hanya berbeda satu variabel dari solusi terbaik. Untuk keluar dari solusi itu
-        perlu mengubah beberapa variabel sekaligus, padahal satu langkah SA hanya membalik satu variabel.
-      {% endif %}
-    </p>
-    <h3 class="mt-4 text-sm font-semibold text-slate-800">Jarak ke solusi terbaik</h3>
-    <p class="text-sm text-slate-500">Jumlah variabel yang berbeda statusnya (jarak Hamming).</p>
-    <div id="chartJarak" style="height: 190px"></div>
-
-    <h3 class="mt-2 text-sm font-semibold text-slate-800">Solusi yang paling sering ditemukan</h3>
-    <ul class="mt-2 space-y-2">
-      {% for r in K.solusi %}
-        <li class="rounded-xl bg-slate-50 p-3 text-sm">
-          <div class="flex items-baseline justify-between gap-2">
-            <span class="font-medium text-slate-800">
-              {% if r.jarak == 0 %}Solusi terbaik (BIC*){% else %}BIC +{{ angka(r.selisih, 2) }}, beda {{ r.jarak }} variabel{% endif %}
-            </span>
-            <span class="shrink-0 text-xs text-slate-500"><span class="text-blue-700">SA {{ r.SA }}</span>, <span class="text-sky-700">GA {{ r.GA }}</span></span>
-          </div>
-          {% if r.tambah %}<div class="mt-1 text-xs text-slate-600"><span class="font-medium text-slate-700">Menambah:</span> {{ r.tambah|join("; ") }}</div>{% endif %}
-          {% if r.kurang %}<div class="mt-0.5 text-xs text-slate-600"><span class="font-medium text-slate-700">Membuang:</span> {{ r.kurang|join("; ") }}</div>{% endif %}
-        </li>
-      {% endfor %}
-    </ul>
-    {% if K.sisa %}<p class="mt-2 text-xs text-slate-500">Ditambah {{ K.sisa }} solusi lain yang masing-masing hanya muncul sekali.</p>{% endif %}
+    <div class="card p-5">
+      {{ ui.judul("Jarak ke solusi terbaik", "grid", "teal", "Jumlah variabel yang berbeda status (jarak Hamming)",
+                  bantu=("Tidak ada run gagal yang hanya berbeda satu variabel. Keluar dari solusi itu perlu mengubah beberapa variabel sekaligus, padahal satu langkah SA hanya membalik satu variabel.") if gagal and satu == 0 else "") }}
+      <div id="chartJarak" style="height: 210px"></div>
+    </div>
+    <div class="card p-5">
+      {{ ui.judul("Solusi yang paling sering", "lapis", "ungu") }}
+      <ul class="space-y-2">
+        {% for r in K.solusi %}
+          <li class="rounded-xl bg-[#f7f7f8] p-3 text-[.82rem]">
+            <div class="flex items-center justify-between gap-2">
+              <span class="font-semibold text-slate-800">
+                {% if r.jarak == 0 %}Solusi terbaik (BIC*){% else %}BIC +{{ angka(r.selisih, 2) }}, beda {{ r.jarak }} variabel{% endif %}
+              </span>
+              <span class="flex shrink-0 gap-1">{{ ui.pil("SA " ~ r.SA, "biru") }}{{ ui.pil("GA " ~ r.GA, "hijau") }}</span>
+            </div>
+            {% if r.tambah %}<div class="mt-1 text-slate-500"><span class="font-medium text-slate-700">+</span> {{ r.tambah|join("; ") }}</div>{% endif %}
+            {% if r.kurang %}<div class="mt-0.5 text-slate-500"><span class="font-medium text-slate-700">&minus;</span> {{ r.kurang|join("; ") }}</div>{% endif %}
+          </li>
+        {% endfor %}
+      </ul>
+      {% if K.sisa %}<p class="mt-2 text-[.75rem] text-slate-400">Ditambah {{ K.sisa }} solusi lain yang masing-masing muncul sekali.</p>{% endif %}
+    </div>
   </div>
+</section>
 </div>
 {% endif %}
 {% endblock %}
@@ -243,10 +267,8 @@ for (const algo of ["SA", "GA"]) {
   );
 }
 echarts.init(document.getElementById("chartCurve")).setOption({
-  title: { text: "Kurva konvergensi rata-rata (BIC terbaik vs evaluasi)", left: "center", textStyle: { fontSize: 14 } },
-  tooltip: { trigger: "axis", valueFormatter: v => v.toFixed(2) },
-  legend: { bottom: 0, data: ["SA", "GA"] },
-  grid: { left: 60, right: 20, top: 40, bottom: 60 },
+  tooltip: { trigger: "axis", valueFormatter: v => fmt(v, 2) },
+  grid: { left: 56, right: 20, top: 30, bottom: 44 },
   xAxis: { type: "value", name: "evaluasi BIC", nameLocation: "middle", nameGap: 28 },
   yAxis: { type: "value", name: "BIC", scale: true },
   series: curveSeries,
@@ -259,8 +281,7 @@ echarts.init(document.getElementById("chartCurve")).setOption({
     tooltip: { trigger: "axis",
                formatter: ps => `Anggaran ${fmt(ps[0].value[0], 0)} evaluasi<br>` +
                  ps.map(p => `${p.marker}${p.seriesName}: <b>${fmt(p.value[1] * 100, 0)}%</b> run berhasil`).join("<br>") },
-    legend: { data: ["SA", "GA"] },
-    grid: { left: 48, right: 16, top: 36, bottom: 40 },
+    grid: { left: 48, right: 16, top: 12, bottom: 40 },
     xAxis: { type: "value", name: "anggaran evaluasi BIC", nameLocation: "middle", nameGap: 28, max: DATA.lanjut.anggaran },
     yAxis: { type: "value", min: 0, max: 1, interval: 0.25, axisLabel: { formatter: v => Math.round(v * 100) + "%" } },
     series: ["SA", "GA"].map(a => ({ name: a, type: "line", step: "end", color: COLORS[a], showSymbol: false,
@@ -277,13 +298,12 @@ echarts.init(document.getElementById("chartCurve")).setOption({
   echarts.init(el).setOption({
     tooltip: { trigger: "axis", axisPointer: { type: "shadow" },
                formatter: ps => `${G[ps[0].dataIndex].label}<br>` + ps.map(p => `${p.marker}${p.seriesName}: <b>${fmt(p.value * 100, 0)}%</b> run`).join("<br>") },
-    legend: { data: ["SA", "GA"] },
-    grid: { left: 8, right: 40, top: 30, bottom: 8, containLabel: true },
+    grid: { left: 8, right: 44, top: 4, bottom: 4, containLabel: true },
     xAxis: { type: "value", min: 0, max: 1, axisLabel: { formatter: v => Math.round(v * 100) + "%" } },
     yAxis: { type: "category", data: G.map(f => (f.di_terbaik ? "★ " : "") + f.label),
-             axisLabel: { color: "#3f3f46", fontSize: 11.5, width: 220, overflow: "break", lineHeight: 14 } },
-    series: ["SA", "GA"].map(a => ({ name: a, type: "bar", color: COLORS[a], barWidth: 9, barGap: "40%",
-      itemStyle: { borderRadius: [0, 5, 5, 0] }, data: G.map(f => f[a]),
+             axisLabel: { color: "#3f3f46", fontSize: 11.5, width: 230, overflow: "break", lineHeight: 14 }, axisLine: { show: false } },
+    series: ["SA", "GA"].map(a => ({ name: a, type: "bar", color: COLORS[a], barWidth: 13, barGap: "25%",
+      itemStyle: { borderRadius: [0, 6, 6, 0] }, data: G.map(f => f[a]),
       label: { show: true, position: "right", fontSize: 11, color: "#71717a", formatter: p => Math.round(p.value * 100) + "%" } })),
   });
 })();
@@ -294,11 +314,10 @@ echarts.init(document.getElementById("chartCurve")).setOption({
   echarts.init(document.getElementById("chartJarak")).setOption({
     tooltip: { trigger: "axis", axisPointer: { type: "shadow" },
                formatter: ps => `Beda ${ps[0].name} variabel<br>` + ps.map(p => `${p.marker}${p.seriesName}: <b>${p.value}</b> run`).join("<br>") },
-    legend: { data: ["SA", "GA"] },
-    grid: { left: 28, right: 8, top: 30, bottom: 24 },
+    grid: { left: 28, right: 8, top: 10, bottom: 24 },
     xAxis: { type: "category", data: K.kelas },
     yAxis: { type: "value", minInterval: 1 },
-    series: ["SA", "GA"].map(a => ({ name: a, type: "bar", color: COLORS[a], barWidth: 14, barGap: "30%",
+    series: ["SA", "GA"].map(a => ({ name: a, type: "bar", color: COLORS[a], barWidth: 18, barGap: "20%", itemStyle: { borderRadius: [5, 5, 0, 0] },
       data: K.per_algo[a].jarak })),
   });
 })();
@@ -306,12 +325,11 @@ echarts.init(document.getElementById("chartCurve")).setOption({
 // Diagram kotak
 function box(id, title, key, yName) {
   echarts.init(document.getElementById(id)).setOption({
-    title: { text: title, left: "center", textStyle: { fontSize: 14 } },
     tooltip: { trigger: "item" },
-    grid: { left: 60, right: 20, top: 40, bottom: 30 },
+    grid: { left: 60, right: 20, top: 24, bottom: 30 },
     xAxis: { type: "category", data: ["SA", "GA"] },
     yAxis: { type: "value", name: yName, scale: true },
-    series: [{ type: "boxplot", data: [
+    series: [{ type: "boxplot", boxWidth: [40, 70], data: [
       { value: DATA[key].SA, itemStyle: { color: "#dbeafe", borderColor: COLORS.SA, borderWidth: 2 } },
       { value: DATA[key].GA, itemStyle: { color: "#d8eee0", borderColor: COLORS.GA, borderWidth: 2 } },
     ] }],
@@ -320,8 +338,6 @@ function box(id, title, key, yName) {
 box("chartBoxEval", "Evaluasi s.d. solusi terbaik (efisiensi)", "box_eval", "evaluasi");
 box("chartBoxBic", "BIC akhir (kualitas solusi)", "box_bic", "BIC");
 
-window.addEventListener("resize", () => document.querySelectorAll("[_echarts_instance_]")
-  .forEach(el => echarts.getInstanceByDom(el).resize()));
 </script>
 {% endif %}
 {% endblock %}
