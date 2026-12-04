@@ -55,6 +55,7 @@
 
     /* Judul dan label */
     .label { font-size: .875rem; color: #71717a; font-weight: 500; }
+    .isi-lab .text-xs.uppercase { text-transform: none; font-size: .8rem; letter-spacing: 0; }   /* label kartu: huruf biasa */
     .isi-lab h1 { font-size: 1.2rem; font-weight: 600; letter-spacing: -.015em; color: #18181b; }
     .isi-lab h1 + p { font-size: .9rem; color: #71717a; max-width: 52rem; }
     .isi-lab :is(h2, h3) { letter-spacing: -.01em; }
@@ -334,6 +335,25 @@
       return c;
     };
   })();
+
+  // Riwayat run SA/GA disimpan di localStorage browser, supaya hasil tidak hilang saat pindah halaman.
+  // Disimpan per metode (kunci "lab:sa:v1" / "lab:ga:v1"), paling banyak 5 run terakhir.
+  // Bila penyimpanan browser penuh, run tertua dibuang sampai muat.
+  const RiwayatRun = {
+    MAKS: 5,
+    baca(kunci) { try { return JSON.parse(localStorage.getItem(kunci)) || []; } catch (e) { return []; } },
+    simpan(kunci, daftar) {
+      daftar = daftar.slice(0, this.MAKS);
+      while (daftar.length) {
+        try { localStorage.setItem(kunci, JSON.stringify(daftar)); return daftar; }
+        catch (e) { daftar = daftar.slice(0, -1); }
+      }
+      try { localStorage.removeItem(kunci); } catch (e) {}
+      return [];
+    },
+    hapus(kunci) { try { localStorage.removeItem(kunci); } catch (e) {} },
+    jam(iso) { return new Date(iso).toLocaleString("id-ID", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }); },
+  };
 
   // Di layar sempit menu atas bisa digulir; geser supaya halaman aktif terlihat
   document.querySelector('header nav a[aria-current="page"]')?.scrollIntoView({ block: "nearest", inline: "center" });

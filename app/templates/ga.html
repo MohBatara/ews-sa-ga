@@ -30,7 +30,7 @@
           <input type="range" min="0" max="1" step="0.05" x-model.number="p.pc" class="w-full">
         </label>
         <label class="block">p<sub>m</sub> (peluang mutasi per gen):
-          <b x-text="p.pm > 0 ? p.pm : 'otomatis 1/{{ k }} = ' + (1/{{ k }}).toFixed(4)"></b>
+          <b x-text="p.pm > 0 ? p.pm : 'otomatis 1/{{ k }} = ' + fmt(1/{{ k }}, 4)"></b>
           <input type="range" min="0" max="0.2" step="0.005" x-model.number="p.pm" class="w-full">
           <span class="text-xs text-slate-500">geser ke 0 untuk otomatis 1/k</span>
         </label>
@@ -86,6 +86,26 @@
 
     <!-- ================= Hasil ================= -->
     <div class="space-y-6 xl:col-span-3">
+      <!-- Riwayat run: tersimpan di browser, bisa ditampilkan lagi tanpa menjalankan ulang -->
+      <div x-show="riwayat.length" x-cloak class="rounded-lg bg-white p-4 shadow-sm">
+        <div class="flex flex-wrap items-start justify-between gap-2">
+          <div>
+            <h2 class="text-sm font-semibold text-slate-900">Riwayat run di browser ini</h2>
+            <p class="text-xs text-slate-500">Tersimpan otomatis, 5 run terakhir. Klik untuk menampilkan lagi tanpa menjalankan ulang.</p>
+          </div>
+          <button type="button" @click="hapusRiwayat()" class="text-xs text-slate-400 hover:text-red-600">Hapus riwayat</button>
+        </div>
+        <div class="mt-3 flex flex-wrap gap-2">
+          <template x-for="e in riwayat" :key="e.id">
+            <button type="button" @click="tampilkan(e)"
+                    class="rounded-xl px-3 py-2 text-left text-xs ring-1 transition"
+                    :class="aktif === e.id ? 'bg-sky-50 text-sky-900 ring-sky-300' : 'bg-white text-slate-600 ring-slate-200 hover:bg-slate-50'">
+              <div class="font-semibold" x-text="'BIC ' + fmt(e.res.best_bic, 2) + ', ' + e.res.evaluation.variables.length + ' variabel'"></div>
+              <div class="mt-0.5" x-text="ringkas(e)"></div>
+            </button>
+          </template>
+        </div>
+      </div>
       <template x-if="!res">
         <div class="rounded-lg bg-white p-10 text-center text-slate-500 shadow-sm">
           Atur parameter lalu tekan <b>Jalankan GA</b>.
@@ -94,15 +114,15 @@
 
       <div x-show="res" class="grid grid-cols-2 gap-4 md:grid-cols-5">
         <div class="rounded-lg bg-white p-4 shadow-sm"><div class="text-xs uppercase text-slate-500">BIC terbaik</div>
-          <div class="text-2xl font-semibold" x-text="res && res.best_bic.toFixed(2)"></div></div>
+          <div class="text-2xl font-semibold" x-text="res && fmt(res.best_bic, 2)"></div></div>
         <div class="rounded-lg bg-white p-4 shadow-sm"><div class="text-xs uppercase text-slate-500">Variabel</div>
           <div class="text-2xl font-semibold" x-text="res && res.evaluation.variables.length + ' / {{ k }}'"></div></div>
         <div class="rounded-lg bg-white p-4 shadow-sm"><div class="text-xs uppercase text-slate-500">Evaluasi</div>
           <div class="text-2xl font-semibold" x-text="res && res.n_eval.toLocaleString('id-ID')"></div></div>
         <div class="rounded-lg bg-white p-4 shadow-sm"><div class="text-xs uppercase text-slate-500">Generasi / p<sub>m</sub></div>
-          <div class="text-2xl font-semibold" x-text="res && res.generations + ' / ' + res.pm.toFixed(3)"></div></div>
+          <div class="text-2xl font-semibold" x-text="res && res.generations + ' / ' + fmt(res.pm, 3)"></div></div>
         <div class="rounded-lg bg-white p-4 shadow-sm"><div class="text-xs uppercase text-slate-500">Waktu</div>
-          <div class="text-2xl font-semibold" x-text="res && res.seconds.toFixed(2) + ' s'"></div>
+          <div class="text-2xl font-semibold" x-text="res && fmt(res.seconds, 2) + ' detik'"></div>
           <div class="text-xs text-slate-500" x-text="res && res.new_models.toLocaleString('id-ID') + ' model baru diestimasi'"></div></div>
       </div>
       <p x-show="res" class="text-sm text-slate-600">Berhenti karena: <b x-text="res && res.stop_reason"></b></p>
@@ -117,8 +137,8 @@
       <div x-show="res" class="rounded-lg bg-white p-5 shadow-sm">
         <h2 class="font-semibold">Model terpilih dan kinerjanya di data uji (2020 sampai sekarang)</h2>
         <p class="mt-1 text-sm text-slate-600" x-show="res">
-          AUC latih <b x-text="res && res.evaluation.auc_train.toFixed(3)"></b>,
-          AUC uji <b x-text="res && res.evaluation.auc_test.toFixed(3)"></b>,
+          AUC latih <b x-text="res && fmt(res.evaluation.auc_train, 3)"></b>,
+          AUC uji <b x-text="res && fmt(res.evaluation.auc_test, 3)"></b>,
           sensitivitas <b x-text="res && pct(res.evaluation.sensitivitas)"></b>,
           spesifisitas <b x-text="res && pct(res.evaluation.spesifisitas)"></b>,
           presisi <b x-text="res && pct(res.evaluation.presisi)"></b>
@@ -137,6 +157,8 @@
 {% block scripts %}
 <script>
 const GA_DEFAULTS = {{ defaults | tojson }};   // nilai bawaan dari ga.py
+const KUNCI_RIWAYAT = "lab:ga:v1";         // kunci penyimpanan riwayat run di browser
+const TANGGAL_DATA = "{{ status.date }}";      // tanggal data saat run, ikut disimpan
 
 function gaPage() {
   return {
@@ -145,7 +167,32 @@ function gaPage() {
          crossover: GA_DEFAULTS.crossover, elite: GA_DEFAULTS.elite, stagnation: GA_DEFAULTS.stagnation,
          max_eval: GA_DEFAULTS.max_eval, seed: 1 },
     res: null, loading: false, error: "",
-    pct(x) { return (x * 100).toFixed(1) + "%"; },
+    riwayat: [], aktif: null,
+
+    // Dipanggil otomatis oleh Alpine saat halaman dibuka: tampilkan run terakhir bila ada
+    init() {
+      this.riwayat = RiwayatRun.baca(KUNCI_RIWAYAT);
+      if (this.riwayat.length) this.tampilkan(this.riwayat[0]);
+    },
+    // Menampilkan run tersimpan: parameter di formulir ikut dikembalikan agar sesuai dengan hasilnya
+    tampilkan(e) {
+      try {
+        this.p = { ...this.p, ...e.p };
+        this.res = e.res; this.aktif = e.id;
+        this.$nextTick(() => requestAnimationFrame(() => this.draw()));
+      } catch (err) { this.hapusRiwayat(); }      // data lama yang rusak dibuang
+    },
+    simpanRun() {
+      const e = { id: Date.now(), waktu: new Date().toISOString(), data: TANGGAL_DATA, p: { ...this.p }, res: this.res };
+      this.riwayat = RiwayatRun.simpan(KUNCI_RIWAYAT, [e, ...this.riwayat]);
+      this.aktif = e.id;
+    },
+    hapusRiwayat() { RiwayatRun.hapus(KUNCI_RIWAYAT); this.riwayat = []; this.aktif = null; },
+    ringkas(e) {
+      const p = e.p;
+      return `${RiwayatRun.jam(e.waktu)}, populasi ${p.pop_size}, ${p.crossover}, pm ${p.pm ? fmt(p.pm, 3) : "1/k"}, seed ${p.seed}`;
+    },
+    pct(x) { return fmt(x * 100, 1) + "%"; },
 
     async run() {
       this.loading = true; this.error = "";
@@ -154,6 +201,7 @@ function gaPage() {
                                            body: JSON.stringify(this.p) });
         if (!r.ok) throw new Error("Parameter tidak valid (" + r.status + "): " + await r.text());
         this.res = await r.json();
+        this.simpanRun();                     // simpan ke riwayat browser
         this.$nextTick(() => requestAnimationFrame(() => this.draw()));
       } catch (e) { this.error = e.message; }
       this.loading = false;
