@@ -48,8 +48,6 @@
     .isi-lab :is(.rounded-xl, .rounded-lg).bg-slate-50 { border-radius: 1rem; }
     .isi-lab .gap-6 { gap: 1rem; }  .isi-lab .mt-6 { margin-top: 1rem; }  .isi-lab .mt-8 { margin-top: 1.5rem; }
     .isi-lab .space-y-6 > :not([hidden]) ~ :not([hidden]) { margin-top: 1rem; }
-    /* <template> milik Alpine ikut dihitung sebagai anak pertama; kartu sesudahnya tidak perlu jarak atas */
-    .isi-lab .space-y-6 > template + * { margin-top: 0 !important; }
     /* Kartu keadaan kosong: garis putus-putus tipis */
     .isi-lab .rounded-lg.bg-white.p-10.text-center { background: transparent; border: 1.5px dashed #dcdce0; padding: 3rem 1.5rem; }
 

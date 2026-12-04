@@ -85,7 +85,7 @@
     </div>
 
     <!-- ================= Hasil ================= -->
-    <div class="space-y-6 xl:col-span-3">
+    <div class="flex flex-col gap-4 xl:col-span-3">   <!-- gap mengabaikan elemen tersembunyi, jadi jarak selalu rata -->
       <!-- Riwayat run: tersimpan di browser, bisa ditampilkan lagi tanpa menjalankan ulang -->
       <div x-show="riwayat.length" x-cloak class="rounded-lg bg-white p-4 shadow-sm">
         <div class="flex flex-wrap items-start justify-between gap-2">
