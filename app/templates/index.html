@@ -52,42 +52,70 @@
 {% set up = L.p - L.p_5d_ago %}
 
 <!-- ================= Hero ================= -->
-<section class="relative overflow-hidden bg-gradient-to-br from-slate-950 via-blue-950 to-sky-900 text-white">
-  <div class="absolute -right-32 -top-32 h-96 w-96 rounded-full bg-sky-500/10"></div>
-  <div class="absolute -bottom-40 left-1/3 h-96 w-96 rounded-full bg-blue-400/10"></div>
-  <div data-reveal class="relative mx-auto grid max-w-7xl grid-cols-1 items-center gap-10 px-6 py-16 lg:grid-cols-2 lg:py-20">
+<section class="relative border-b border-slate-100 bg-gradient-to-b from-[#f4f7fc] to-white">
+  <div data-reveal class="relative mx-auto grid max-w-7xl grid-cols-1 items-center gap-12 px-6 py-16 lg:grid-cols-[1.1fr_1fr] lg:gap-16 lg:py-24">
     <div>
-      <div class="text-sm font-semibold uppercase tracking-[0.15em] text-sky-300">Sistem Peringatan Dini</div>
-      <h1 class="mt-3 text-4xl font-bold leading-tight tracking-tight lg:text-5xl">Apa itu EWS Tekanan Pasar?</h1>
-      <p class="mt-5 max-w-xl text-lg leading-relaxed text-slate-200">
-        Sistem yang setiap hari memperkirakan peluang pasar keuangan Indonesia, yaitu <b class="text-white">rupiah</b> dan
-        <b class="text-white">saham (IHSG)</b>, memasuki masa tertekan dalam {{ ews.horizon }} hari bursa ke depan.
-        Seperti prakiraan cuaca, tujuannya memberi kesempatan untuk bersiap lebih awal.
+      <span class="inline-flex items-center rounded-full bg-blue-50 px-4 py-1.5 text-sm font-medium text-blue-700">
+        Peringatan Dini Tekanan Pasar</span>
+      <h1 class="mt-6 text-[2.6rem] font-bold leading-[1.06] tracking-[-.035em] text-slate-900 sm:text-5xl lg:text-[3.4rem] xl:text-[3.6rem]">
+        Apa itu<br><span class="text-blue-700">EWS Tekanan Pasar?</span>
+      </h1>
+      <p class="mt-7 max-w-xl text-lg leading-relaxed text-slate-600">
+        Sistem yang setiap hari memperkirakan peluang pasar keuangan Indonesia, yaitu rupiah dan saham (IHSG),
+        memasuki masa tertekan dalam {{ ews.horizon }} hari bursa ke depan. Seperti prakiraan cuaca,
+        tujuannya memberi kesempatan untuk bersiap lebih awal.
       </p>
-      <div class="mt-8 flex flex-wrap gap-3">
-        <a href="/sinyal" class="rounded-lg bg-white px-5 py-3 text-sm font-semibold text-slate-900 hover:bg-slate-100">Lihat sinyal harian</a>
-        <a href="#cara-kerja" class="rounded-lg border border-white/30 px-5 py-3 text-sm font-semibold text-white hover:bg-white/10">Bagaimana cara kerjanya?</a>
+      <div class="mt-9 flex flex-wrap items-center gap-3">
+        <a href="/sinyal" class="rounded-full bg-blue-700 px-6 py-3 text-sm font-semibold text-white shadow-[0_8px_20px_-8px_rgba(29,78,216,.6)] hover:bg-blue-800">
+          Lihat sinyal harian</a>
+        <a href="#cara-kerja" class="rounded-full px-5 py-3 text-sm font-semibold text-slate-700 ring-1 ring-slate-200 hover:bg-white">
+          Bagaimana cara kerjanya?</a>
       </div>
     </div>
 
-    <!-- Kartu status -->
-    <div class="rounded-2xl bg-white p-6 text-slate-800 shadow-2xl">
-      <div class="flex items-start justify-between gap-4">
+    <!-- Kartu kondisi terbaru (pengganti video pada contoh desain) -->
+    <div class="rounded-[2rem] bg-white p-7 ring-1 ring-slate-100 shadow-[0_40px_80px_-48px_rgba(30,64,175,.45)] lg:p-8">
+      <div class="flex items-center justify-between gap-4">
         <div>
-          <div class="label">Status per {{ L.date }}</div>
-          <div class="mt-1 text-4xl font-bold tracking-tight {{ 'text-red-600' if L.alarm else 'text-emerald-600' }}">
-            {{ "WASPADA" if L.alarm else "NORMAL" }}</div>
+          <div class="text-sm font-medium text-slate-500">Kondisi terbaru</div>
+          <div class="mt-0.5 text-sm text-slate-400">Data per {{ tanggal(L.date) }}</div>
         </div>
-        <span class="rounded-full px-3 py-1 text-xs font-medium {{ 'bg-red-50 text-red-700' if up > 0 else 'bg-emerald-50 text-emerald-700' }}">
-          {{ "Naik" if up > 0 else "Turun" }} {{ "%.1f"|format((up * 100)|abs) }} poin dari 5 hari lalu</span>
+        <span class="inline-flex items-center gap-2 rounded-full px-4 py-2 text-sm font-semibold
+                     {{ 'bg-red-50 text-red-700' if L.alarm else 'bg-emerald-50 text-emerald-700' }}">
+          <span class="relative flex h-2.5 w-2.5">
+            {% if L.alarm %}<span class="absolute inline-flex h-full w-full animate-ping rounded-full bg-red-400 opacity-75"></span>{% endif %}
+            <span class="relative inline-flex h-2.5 w-2.5 rounded-full {{ 'bg-red-500' if L.alarm else 'bg-emerald-500' }}"></span>
+          </span>
+          {{ "Waspada" if L.alarm else "Normal" }}
+        </span>
       </div>
-      <div id="gauge" style="height: 210px"></div>
-      <p class="text-sm leading-relaxed text-slate-600">
-        Peluang tekanan pasar dalam {{ ews.horizon }} hari bursa ke depan <b>{{ "%.1f"|format(L.p * 100) }}%</b>
-        {%- if L.alarm %}, sekitar <b>{{ "%.1f"|format(L.ratio) }}&times;</b> ambang alarm ({{ "%.1f"|format(ews.cutoff * 100) }}%).
-        Kondisi pasar mirip hari-hari menjelang tekanan di masa lalu.
-        {%- else %}, di bawah ambang alarm {{ "%.1f"|format(ews.cutoff * 100) }}%. Belum ada tanda tekanan yang menonjol.{% endif %}
+
+      <div id="gauge" class="mt-1" style="height: 250px"></div>
+
+      <p class="text-center text-[15px] leading-relaxed text-slate-600">
+        {% if L.alarm %}
+          Peluang tekanan sekitar <b class="text-slate-900">{{ angka(L.ratio, 1) }} kali</b> ambang alarm.
+          Kondisi pasar mirip hari-hari menjelang tekanan di masa lalu.
+        {% else %}
+          Peluang tekanan di bawah ambang alarm. Belum ada tanda tekanan yang menonjol.
+        {% endif %}
       </p>
+
+      <div class="mt-6 grid grid-cols-3 divide-x divide-slate-100 rounded-2xl bg-slate-50 py-4 text-center">
+        <div class="px-2">
+          <div class="text-xs text-slate-500">Ambang alarm</div>
+          <div class="mt-1 font-semibold text-slate-900">{{ angka(ews.cutoff * 100, 1) }}%</div>
+        </div>
+        <div class="px-2">
+          <div class="text-xs text-slate-500">Dibanding 5 hari lalu</div>
+          <div class="mt-1 font-semibold {{ 'text-red-600' if up > 0 else 'text-emerald-600' }}">
+            {{ "naik" if up > 0 else "turun" }} {{ angka((up * 100)|abs, 1) }} poin</div>
+        </div>
+        <div class="px-2">
+          <div class="text-xs text-slate-500">Rentang prakiraan</div>
+          <div class="mt-1 font-semibold text-slate-900">{{ ews.horizon }} hari bursa</div>
+        </div>
+      </div>
     </div>
   </div>
 </section>
@@ -96,7 +124,7 @@
 <div class="border-b border-slate-200 bg-slate-50">
   <div class="mx-auto flex max-w-7xl flex-wrap items-center gap-x-8 gap-y-2 px-6 py-4 text-sm text-slate-600">
     <span class="font-semibold text-slate-800">Status operasional</span>
-    <span>Data per <b>{{ L.date }}</b>{% if data_age > 4 %} <span class="text-amber-700">(tertinggal {{ data_age }} hari)</span>{% endif %}</span>
+    <span>Data per <b>{{ tanggal(L.date) }}</b>{% if data_age > 4 %} <span class="text-amber-700">(tertinggal {{ data_age }} hari)</span>{% endif %}</span>
     <span>Diperbarui setiap hari kerja setelah bursa tutup</span>
     <span>Cakupan: pasar rupiah dan saham Indonesia</span>
     <a href="#faq" class="font-medium text-sky-700 hover:underline">Lihat pertanyaan umum</a>
@@ -549,21 +577,30 @@ const E = {{ ews | tojson }};
 const M = {{ market | tojson }};
 const cut = E.cutoff;
 
-// Gauge peluang: hijau di bawah ambang alarm, merah di atasnya
-const gMax = Math.max(0.5, Math.ceil(Math.max(E.latest.p, cut * 2) * 10) / 10);
-echarts.init(document.getElementById("gauge")).setOption({
-  series: [{
-    type: "gauge", min: 0, max: gMax, startAngle: 200, endAngle: -20, radius: "100%", center: ["50%", "65%"],
-    axisLine: { lineStyle: { width: 16, color: [[cut / gMax, "#10b981"], [1, "#ef4444"]] } },
-    pointer: { length: "58%", width: 5, itemStyle: { color: "#0f172a" } },
-    anchor: { show: true, size: 12, itemStyle: { color: "#0f172a" } },
-    axisTick: { show: false }, splitLine: { show: false },
-    axisLabel: { color: "#94a3b8", distance: -36, fontSize: 10, formatter: v => Math.round(v * 100) + "%" },
-    detail: { offsetCenter: [0, "30%"], color: "#0f172a", fontSize: 30, fontWeight: 700, formatter: v => fmt(v * 100, 1) + "%" },
-    title: { show: false },
-    data: [{ value: E.latest.p }],
-  }],
-});
+// Gauge peluang: lintasan dibagi dua zona lembut (hijau di bawah ambang alarm, merah di atasnya),
+// busur tebal terisi sampai nilai hari ini dengan warna status.
+(function () {
+  const p = E.latest.p, gMax = Math.max(0.5, Math.ceil(Math.max(p, cut * 2) * 10) / 10);
+  const warna = p >= cut ? "#dc2626" : "#10b981";
+  const el = document.getElementById("gauge"), chart = echarts.init(el);
+  // Jari-jari mengikuti lebar kartu, supaya busur tidak terpotong di layar sempit
+  const jari = () => Math.min(el.clientHeight * 0.59, el.clientWidth / 2 - 14);
+  window.addEventListener("resize", () => chart.setOption({ series: [{ radius: jari() }] }));
+  chart.setOption({
+    series: [{
+      type: "gauge", min: 0, max: gMax, startAngle: 210, endAngle: -30, radius: jari(), center: ["50%", "66%"],
+      silent: true,
+      progress: { show: true, roundCap: true, width: 18, itemStyle: { color: warna } },
+      axisLine: { roundCap: true, lineStyle: { width: 18, color: [[cut / gMax, "#d3f0e1"], [1, "#fbe0e0"]] } },
+      pointer: { show: false }, anchor: { show: false }, axisTick: { show: false }, splitLine: { show: false },
+      axisLabel: { show: false },
+      title: { offsetCenter: [0, "18%"], color: "#64748b", fontSize: 13 },
+      detail: { offsetCenter: [0, "-8%"], color: "#0f172a", fontSize: 44, fontWeight: 700,
+                formatter: v => fmt(v * 100, 1) + "%" },
+      data: [{ value: p, name: "peluang tekanan " + E.horizon + " hari bursa" }],
+    }],
+  });
+})();
 
 // ================= Grafik peluang tekanan =================
 // Garis biru saat peluang di bawah ambang (Normal), merah saat di atasnya (Waspada).
