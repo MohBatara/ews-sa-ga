@@ -251,3 +251,142 @@ def evaluasi_peringatan(d: dict, terpilih: np.ndarray, horizon: int = 10) -> dic
                       "median_lama": float(np.median([b - a + 1 for a, b in periode])) if periode else 0.0},
             "kalibrasi": kalibrasi, "brier": brier, "brier_ref": brier_ref, "brier_skill": 1 - brier / brier_ref,
             "periode_uji": [str(te.index[0].date()), str(te.index[-1].date())]}
+
+
+# ======================================================================
+# Uji statistik tambahan (halaman Model Peringatan)
+# ======================================================================
+# Data harian dengan target 10 hari ke depan saling tumpang tindih, sehingga pengamatan tidak independen.
+# Uji di bawah memperhitungkan hal itu:
+#   1. Selang AUC dengan block bootstrap (blok hari bursa berurutan) dan uji selisih model vs ITP saja
+#   2. Galat baku koefisien Newey-West (HAC), VIF, dan uji Wald gabungan per indikator
+#   4. Uji kalibrasi: intersep dan kemiringan kalibrasi di data uji (galat baku HAC)
+# (Nomor 3, kestabilan seleksi, dihitung terpisah oleh src/stabilitas.py karena butuh banyak run GA.)
+def _auc_rank(y, s):
+    from scipy.stats import rankdata
+    n1 = int(y.sum()); n0 = len(y) - n1
+    if n1 == 0 or n0 == 0:
+        return np.nan
+    r = rankdata(s)
+    return (r[y == 1].sum() - n1 * (n1 + 1) / 2) / (n1 * n0)
+
+
+def _indeks_blok(n, panjang, rng):
+    """Block bootstrap melingkar: gabungan blok berurutan sepanjang `panjang` dengan titik awal acak."""
+    k = int(np.ceil(n / panjang))
+    awal = rng.integers(0, n, k)
+    return (awal[:, None] + np.arange(panjang)[None, :]).ravel()[:n] % n
+
+
+def uji_tambahan(d: dict, terpilih: np.ndarray, label, B: int = 1000, blok: int = 20, lag_hac: int = 20,
+                 horizon: int = 10, seed: int = 1) -> dict:
+    import statsmodels.api as sm
+    from statsmodels.stats.outliers_influence import variance_inflation_factor
+
+    from app.core import fit_logit, predict_proba
+
+    fr = d["frame"]
+    tr = fr[(fr["split"] == "train") & fr["target"].notna()]
+    te = fr[(fr["split"] == "test") & fr["target"].notna()]
+    Xtr, ytr, Xte, yte = d["X_train"], d["y_train"], d["X_test"], d["y_test"]
+    idx = np.flatnonzero(terpilih)
+    nama = [d["names"][j] for j in idx]
+
+    b, _ = fit_logit(Xtr[:, idx], ytr)
+    p_te = predict_proba(b, Xte[:, idx])
+    mu, sd = tr["itp"].mean(), tr["itp"].std()
+    z_tr, z_te = ((tr["itp"] - mu) / sd).to_numpy()[:, None], ((te["itp"] - mu) / sd).to_numpy()[:, None]
+    b1, _ = fit_logit(z_tr, ytr)
+    q_te = predict_proba(b1, z_te)
+    tenang = fr["stress"].fillna(0).astype(int).rolling(horizon, min_periods=1).max().loc[te.index].to_numpy() == 0
+
+    # ---------- 1. Block bootstrap AUC ----------
+    rng = np.random.default_rng(seed)
+    bs = []
+    for _ in range(B):
+        i = _indeks_blok(len(yte), blok, rng)
+        y, t = yte[i], tenang[i]
+        bs.append((_auc_rank(y, p_te[i]), _auc_rank(y, q_te[i]), _auc_rank(y[t], p_te[i][t]), _auc_rank(y[t], q_te[i][t])))
+    bs = np.array(bs)
+
+    def selang(v):
+        lo, hi = np.nanpercentile(v, [2.5, 97.5])
+        return [float(lo), float(hi)]
+
+    def p_dua_sisi(dif):
+        q = float(np.nanmean(dif <= 0))
+        return min(1.0, 2 * min(q, 1 - q))
+
+    auc_boot = {
+        "semua": {"model": _auc_rank(yte, p_te), "itp": _auc_rank(yte, q_te),
+                  "ci_model": selang(bs[:, 0]), "ci_itp": selang(bs[:, 1]),
+                  "ci_selisih": selang(bs[:, 0] - bs[:, 1]), "p": p_dua_sisi(bs[:, 0] - bs[:, 1])},
+        "tenang": {"model": _auc_rank(yte[tenang], p_te[tenang]), "itp": _auc_rank(yte[tenang], q_te[tenang]),
+                   "ci_model": selang(bs[:, 2]), "ci_itp": selang(bs[:, 3]),
+                   "ci_selisih": selang(bs[:, 2] - bs[:, 3]), "p": p_dua_sisi(bs[:, 2] - bs[:, 3])},
+    }
+    auc_boot["semua"]["selisih"] = auc_boot["semua"]["model"] - auc_boot["semua"]["itp"]
+    auc_boot["tenang"]["selisih"] = auc_boot["tenang"]["model"] - auc_boot["tenang"]["itp"]
+
+    # ---------- 2. Koefisien: SE biasa vs HAC, VIF, uji Wald gabungan per indikator ----------
+    Xs = sm.add_constant(Xtr[:, idx])
+    biasa = sm.Logit(ytr, Xs).fit(disp=0)
+    hac = sm.Logit(ytr, Xs).fit(disp=0, cov_type="HAC", cov_kwds={"maxlags": lag_hac})
+    koef = []
+    for j, n in enumerate(nama, start=1):
+        koef.append({"variabel": n, "label": label(n), "beta": float(biasa.params[j]),
+                     "se_biasa": float(biasa.bse[j]), "se_hac": float(hac.bse[j]),
+                     "p_biasa": float(biasa.pvalues[j]), "p_hac": float(hac.pvalues[j]),
+                     "vif": float(variance_inflation_factor(Xs, j))})
+    koef.sort(key=lambda r: r["p_hac"])
+    dasar = pd.Series([n.rsplit("_lag", 1)[0] for n in nama])
+    wald = []
+    for b_nama, g in dasar.groupby(dasar):
+        R = np.zeros((len(g), Xs.shape[1]))
+        R[np.arange(len(g)), g.index.to_numpy() + 1] = 1
+        wald.append({"indikator": b_nama, "label": label(b_nama + "_lag0"), "df": len(g),
+                     "p": float(hac.wald_test(R, scalar=True).pvalue)})
+    wald.sort(key=lambda r: r["p"])
+    kepekaan = {}
+    for L in (10, 40):
+        h = sm.Logit(ytr, Xs).fit(disp=0, cov_type="HAC", cov_kwds={"maxlags": L})
+        kepekaan[L] = int((h.pvalues[1:] < 0.05).sum())
+
+    # ---------- 4. Kalibrasi ----------
+    lp = np.log(p_te / (1 - p_te))
+    kal = sm.Logit(yte, sm.add_constant(lp)).fit(disp=0, cov_type="HAC", cov_kwds={"maxlags": lag_hac})
+    citl = sm.GLM(yte, np.ones((len(yte), 1)), family=sm.families.Binomial(), offset=lp).fit(
+        cov_type="HAC", cov_kwds={"maxlags": lag_hac})
+    kemiringan, se_k = float(kal.params[1]), float(kal.bse[1])
+    kalibrasi = {"intersep": float(kal.params[0]), "se_intersep": float(kal.bse[0]),
+                 "kemiringan": kemiringan, "se_kemiringan": se_k, "z_kemiringan": (kemiringan - 1) / se_k,
+                 "p_kemiringan": float(2 * (1 - __import__("scipy").stats.norm.cdf(abs((kemiringan - 1) / se_k)))),
+                 "citl": float(citl.params[0]), "p_citl": float(citl.pvalues[0]),
+                 "rata_p": float(p_te.mean()), "frekuensi": float(yte.mean())}
+
+    return {"B": B, "blok": blok, "lag_hac": lag_hac, "auc": auc_boot,
+            "koef": koef, "wald": wald, "n_sig_biasa": int(sum(r["p_biasa"] < 0.05 for r in koef)),
+            "n_sig_hac": int(sum(r["p_hac"] < 0.05 for r in koef)), "kepekaan_lag": kepekaan,
+            "rasio_se": float(np.median([r["se_hac"] / r["se_biasa"] for r in koef])),
+            "n_vif10": int(sum(r["vif"] > 10 for r in koef)), "kalibrasi": kalibrasi}
+
+
+def baca_stabilitas(results_dir, label) -> dict | None:
+    """Ringkasan src/stabilitas.py (bila sudah dijalankan)."""
+    f, fr = results_dir / "stabilitas_ringkas.csv", results_dir / "stabilitas_runs.csv"
+    if not f.exists() or not fr.exists():
+        return None
+    ring = pd.read_csv(f)
+    runs = pd.read_csv(fr, dtype={"solution": str})
+    ring["label"] = [label(n) for n in ring["variabel"]]
+    for kol, isi in (("frekuensi_60_run", 0.0), ("di_terbaik", False)):
+        if kol not in ring:
+            ring[kol] = isi
+    return {"B": int(len(runs)), "n_vars_median": float(runs["n_vars"].median()),
+            "n_vars_min": int(runs["n_vars"].min()), "n_vars_max": int(runs["n_vars"].max()),
+            "variabel": json_aman(ring)}
+
+
+def json_aman(df: pd.DataFrame) -> list[dict]:
+    import json
+    return json.loads(df.to_json(orient="records"))

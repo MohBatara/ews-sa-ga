@@ -271,6 +271,156 @@
 </section>
 {% endif %}
 
+{% if uji %}
+{% set A = uji.auc %}{% set KL = uji.kalibrasi %}
+<!-- ================= Uji statistik tambahan ================= -->
+<section id="uji" class="mt-8">
+  <h2 class="text-lg font-semibold text-slate-900">Uji statistik tambahan</h2>
+  <p class="mt-1 max-w-4xl text-sm leading-relaxed text-slate-600">
+    Data harian dengan target 10 hari ke depan saling tumpang tindih, sehingga pengamatan tidak independen dan uji baku
+    (galat baku logit biasa, uji DeLong untuk AUC) menjadi terlalu optimistis. Uji di bawah memperhitungkan autokorelasi itu.
+  </p>
+
+  <div class="mt-4 grid grid-cols-1 gap-4 xl:grid-cols-2">
+    <!-- 1. Block bootstrap AUC -->
+    <div class="card p-5">
+      <h3 class="font-semibold text-slate-900">1. Selang kepercayaan AUC</h3>
+      <p class="mt-1 text-sm text-slate-500">
+        Block bootstrap: data uji diambil ulang {{ angka(uji.B, 0) }} kali dalam blok {{ uji.blok }} hari bursa berurutan.
+        Selisih dihitung berpasangan pada sampel yang sama. p dua sisi untuk H0: selisih AUC = 0.
+      </p>
+      <table class="mt-3 w-full text-sm">
+        <thead class="text-left"><tr class="border-b border-slate-100">
+          <th class="py-2"></th><th class="px-2 text-right">Model terpilih</th><th class="px-2 text-right">ITP saja</th>
+          <th class="px-2 text-right">Selisih</th><th class="pl-2 text-right">p</th></tr></thead>
+        <tbody class="divide-y divide-slate-100">
+          {% for k, judul in [("semua", "Semua hari uji"), ("tenang", "Hari tenang")] %}
+            {% set r = A[k] %}
+            <tr>
+              <td class="py-2.5 pr-2 font-medium text-slate-800">{{ judul }}</td>
+              <td class="px-2 text-right">{{ angka(r.model, 3) }}<div class="text-xs text-slate-500">{{ angka(r.ci_model[0], 3) }} sampai {{ angka(r.ci_model[1], 3) }}</div></td>
+              <td class="px-2 text-right">{{ angka(r.itp, 3) }}<div class="text-xs text-slate-500">{{ angka(r.ci_itp[0], 3) }} sampai {{ angka(r.ci_itp[1], 3) }}</div></td>
+              <td class="px-2 text-right">{{ "+" if r.selisih > 0 else "" }}{{ angka(r.selisih, 3) }}<div class="text-xs text-slate-500">{{ angka(r.ci_selisih[0], 3) }} sampai {{ angka(r.ci_selisih[1], 3) }}</div></td>
+              <td class="pl-2 text-right {{ 'font-semibold text-sky-700' if r.p < 0.05 else '' }}">{{ angka(r.p, 3) }}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      <p class="mt-3 text-sm text-slate-600">
+        AUC model jelas di atas 0,5 di kedua kelompok. Keunggulan atas ITP saja
+        {{ "signifikan" if A.semua.p < 0.05 else "berada di batas signifikansi" if A.semua.p < 0.10 else "belum signifikan" }} pada semua hari
+        (p = {{ angka(A.semua.p, 3) }}) dan {{ "signifikan" if A.tenang.p < 0.05 else "belum signifikan" }} pada hari tenang
+        (p = {{ angka(A.tenang.p, 3) }}), karena selangnya masih lebar.
+      </p>
+    </div>
+
+    <!-- 4. Kalibrasi -->
+    <div class="card p-5">
+      <h3 class="font-semibold text-slate-900">4. Uji kalibrasi</h3>
+      <p class="mt-1 text-sm text-slate-500">
+        Target uji diregresikan pada logit peluang model. Kalibrasi sempurna: intersep 0 dan kemiringan 1.
+        Galat baku HAC, lag {{ uji.lag_hac }} hari bursa.
+      </p>
+      <div class="mt-3 grid grid-cols-3 gap-3">
+        <div class="rounded-xl bg-slate-50 p-3">
+          <div class="text-xs text-slate-500">Kemiringan</div>
+          <div class="text-xl font-semibold {{ 'text-amber-700' if KL.p_kemiringan < 0.05 else 'text-slate-900' }}">{{ angka(KL.kemiringan, 2) }}</div>
+          <div class="text-xs text-slate-500">SE {{ angka(KL.se_kemiringan, 2) }}, z {{ angka(KL.z_kemiringan, 2) }}</div>
+        </div>
+        <div class="rounded-xl bg-slate-50 p-3">
+          <div class="text-xs text-slate-500">Intersep</div>
+          <div class="text-xl font-semibold text-slate-900">{{ angka(KL.intersep, 2) }}</div>
+          <div class="text-xs text-slate-500">SE {{ angka(KL.se_intersep, 2) }}</div>
+        </div>
+        <div class="rounded-xl bg-slate-50 p-3">
+          <div class="text-xs text-slate-500">Rata-rata peluang</div>
+          <div class="text-xl font-semibold text-slate-900">{{ persen(KL.rata_p) }}</div>
+          <div class="text-xs text-slate-500">nyata {{ persen(KL.frekuensi) }}, p {{ angka(KL.p_citl, 2) }}</div>
+        </div>
+      </div>
+      <p class="mt-3 text-sm text-slate-600">
+        {% if KL.p_kemiringan < 0.05 and KL.kemiringan < 1 %}
+          Kemiringan {{ angka(KL.kemiringan, 2) }} jauh di bawah 1: peluang model terlalu ekstrem, terlalu tinggi saat sinyal kuat
+          dan terlalu rendah saat tenang. Rata-ratanya sesuai kenyataan, jadi masalahnya pada sebaran peluang, bukan levelnya.
+          Peringkat hari (AUC) tidak terpengaruh, tetapi angka peluang sebaiknya direkalibrasi memakai data validasi terpisah
+          sebelum dibaca sebagai peluang harfiah.
+        {% else %}
+          Tidak ada bukti kuat penyimpangan kalibrasi.
+        {% endif %}
+      </p>
+    </div>
+  </div>
+
+  <!-- 2. Koefisien HAC dan VIF -->
+  <div class="card mt-4 p-5">
+    <h3 class="font-semibold text-slate-900">2. Koefisien dengan galat baku tahan autokorelasi</h3>
+    <p class="mt-1 text-sm text-slate-500">
+      Galat baku Newey-West (HAC, lag {{ uji.lag_hac }} hari bursa) rata-rata {{ angka(uji.rasio_se, 1) }} kali galat baku biasa.
+      Signifikan pada 5%: {{ uji.n_sig_biasa }} variabel dengan galat baku biasa, {{ uji.n_sig_hac }} dengan HAC
+      (lag 10: {{ uji.kepekaan_lag[10] }}, lag 40: {{ uji.kepekaan_lag[40] }}). VIF di atas 10 ditandai kuning.
+    </p>
+    <div class="mt-3 grid grid-cols-1 gap-6 xl:grid-cols-[1.6fr_1fr]">
+      <div class="overflow-x-auto">
+        <table class="w-full text-sm">
+          <thead class="text-left"><tr class="border-b border-slate-100">
+            <th class="py-2 pr-2">Variabel</th><th class="px-2 text-right">&beta;</th><th class="px-2 text-right">SE biasa</th>
+            <th class="px-2 text-right">SE HAC</th><th class="px-2 text-right">p HAC</th><th class="pl-2 text-right">VIF</th></tr></thead>
+          <tbody class="divide-y divide-slate-100">
+            {% for r in uji.koef %}
+              <tr class="{{ 'text-slate-400' if r.p_hac >= 0.05 else '' }}">
+                <td class="py-1.5 pr-2" title="{{ r.variabel }}">{{ r.label }}</td>
+                <td class="px-2 text-right tabular-nums">{{ angka(r.beta, 2) }}</td>
+                <td class="px-2 text-right tabular-nums">{{ angka(r.se_biasa, 3) }}</td>
+                <td class="px-2 text-right tabular-nums">{{ angka(r.se_hac, 3) }}</td>
+                <td class="px-2 text-right tabular-nums">{{ "<0,001" if r.p_hac < 0.001 else angka(r.p_hac, 3) }}</td>
+                <td class="pl-2 text-right tabular-nums">
+                  {% if r.vif > 10 %}<span class="rounded-full bg-amber-50 px-2 py-0.5 text-amber-800">{{ angka(r.vif, 0) }}</span>
+                  {% else %}{{ angka(r.vif, 1) }}{% endif %}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      <div>
+        <h4 class="text-sm font-semibold text-slate-800">Uji Wald gabungan per indikator</h4>
+        <p class="mt-1 text-xs text-slate-500">Lag 0 dan lag 5 diuji bersama (HAC), karena keduanya saling berkorelasi.</p>
+        <ul class="mt-2 divide-y divide-slate-100 text-sm">
+          {% for w in uji.wald %}
+            <li class="flex items-baseline justify-between gap-3 py-1.5 {{ 'text-slate-400' if w.p >= 0.05 else '' }}">
+              <span>{{ w.label }}{% if w.df > 1 %} <span class="text-xs text-slate-400">(2 lag)</span>{% endif %}</span>
+              <span class="shrink-0 tabular-nums">{{ "<0,001" if w.p < 0.001 else angka(w.p, 3) }}</span>
+            </li>
+          {% endfor %}
+        </ul>
+        <div class="mt-4 rounded-xl bg-amber-50 p-3 text-sm leading-snug text-amber-950 ring-1 ring-amber-200">
+          {{ uji.n_vif10 }} variabel punya VIF di atas 10. Jarak IHSG dari puncak lag 0 dan lag 5 hampir sama besar dengan tanda
+          berlawanan, sehingga bersama-sama bekerja seperti perubahan 5 hari. Tafsirkan pasangan itu bersama, bukan sendiri-sendiri.
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 3. Kestabilan seleksi -->
+  <div class="card mt-4 p-5">
+    <h3 class="font-semibold text-slate-900">3. Kestabilan seleksi terhadap variasi data</h3>
+    {% set ST = uji.stabilitas %}
+    {% if ST %}
+      <p class="mt-1 text-sm text-slate-500">
+        Data latih diambil ulang {{ ST.B }} kali dengan block bootstrap, lalu GA dijalankan pada setiap sampel
+        (<code>src/stabilitas.py</code>). Peluang inklusi mengukur kestabilan terhadap variasi data, berbeda dengan frekuensi
+        60 run pada data yang sama yang mengukur konsistensi algoritma. Jumlah variabel per ulangan: median
+        {{ angka(ST.n_vars_median, 0) }}, rentang {{ ST.n_vars_min }} sampai {{ ST.n_vars_max }}. Bintang = ada di model terpilih.
+      </p>
+      <div id="chartStabil" class="mt-2" style="height: {{ 60 + ST.variabel|length * 22 }}px"></div>
+    {% else %}
+      <p class="mt-1 text-sm text-slate-600">
+        Belum ada hasil. Jalankan <code>python src/stabilitas.py</code> (beberapa menit), lalu muat ulang server.
+      </p>
+    {% endif %}
+  </div>
+</section>
+{% endif %}
+
 <div class="card mt-6 p-5 text-sm text-slate-600">
   Ingin melihat bagaimana model ini ditemukan? Jalankan pencarian di
   <a href="/sa" class="font-medium text-sky-700 hover:underline">Simulated Annealing</a> atau
@@ -307,6 +457,28 @@ echarts.init(document.getElementById("coef")).setOption({
         lineStyle: { type: [4, 4], width: 1 } },
       { type: "line", data: K.map(k => [k.rata_p, k.frekuensi]), color: "#1f8a55", smooth: false,
         symbol: "circle", symbolSize: 9 },
+    ],
+  });
+})();
+{% endif %}
+
+{% if uji and uji.stabilitas %}
+// Kestabilan seleksi: peluang inklusi bootstrap (variasi data) dan frekuensi 60 run (konsistensi algoritma)
+(function () {
+  const V = {{ uji.stabilitas.variabel | tojson }}.slice().reverse();
+  echarts.init(document.getElementById("chartStabil")).setOption({
+    tooltip: { trigger: "axis", axisPointer: { type: "shadow" },
+               formatter: ps => `${V[ps[0].dataIndex].label}<br>` + ps.map(p => `${p.marker}${p.seriesName}: <b>${pct(p.value, 0)}</b>`).join("<br>") },
+    legend: { data: ["Peluang inklusi, bootstrap data", "Frekuensi 60 run, data sama"] },
+    grid: { left: 8, right: 40, top: 30, bottom: 8, containLabel: true },
+    xAxis: { type: "value", min: 0, max: 1, axisLabel: { formatter: v => Math.round(v * 100) + "%" } },
+    yAxis: { type: "category", data: V.map(v => (v.di_terbaik ? "\u2605 " : "") + v.label),
+             axisLabel: { fontSize: 11, color: "#3f3f46", width: 240, overflow: "truncate" } },
+    series: [
+      { name: "Peluang inklusi, bootstrap data", type: "bar", color: "#1f8a55", barWidth: 7, barGap: "30%",
+        itemStyle: { borderRadius: [0, 4, 4, 0] }, data: V.map(v => v.peluang_inklusi) },
+      { name: "Frekuensi 60 run, data sama", type: "bar", color: "#a1a1aa", barWidth: 7,
+        itemStyle: { borderRadius: [0, 4, 4, 0] }, data: V.map(v => v.frekuensi_60_run) },
     ],
   });
 })();
