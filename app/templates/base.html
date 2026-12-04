@@ -32,34 +32,49 @@
     @font-face { font-family: "Plus Jakarta Sans"; font-weight: 600; font-display: swap; src: url(/static/fonts/plus-jakarta-sans-latin-600-normal.woff2) format("woff2"); }
     @font-face { font-family: "Plus Jakarta Sans"; font-weight: 700; font-display: swap; src: url(/static/fonts/plus-jakarta-sans-latin-700-normal.woff2) format("woff2"); }
 
-    :root { --hijau: #1f8a55; --hijau-tua: #18794a; --latar: #efefef; }
-    body { font-feature-settings: "tnum"; }            /* angka sama lebar: rapi di tabel & kartu */
+    :root { --hijau: #1f8a55; --hijau-tua: #18794a; --latar: #f2f2f3; }
+    /* Versi ringkas: seluruh ukuran berbasis rem ikut mengecil sekitar 6 persen */
+    html { font-size: 15px; }
+    body { font-feature-settings: "tnum"; letter-spacing: -.005em; }            /* angka sama lebar: rapi di tabel & kartu */
     [x-cloak] { display: none !important; }
 
     /* ---- Kartu: putih, sudut besar, tanpa garis tepi dan bayangan ----
        Halaman lab memakai .card atau "rounded-lg bg-white"; keduanya diatur dari sini. */
-    .card { background: #fff; border-radius: 1.75rem; }
-    .isi-lab .card { border: 0; box-shadow: none; }
-    .isi-lab .rounded-lg.bg-white { border-radius: 1.75rem; box-shadow: none; }
-    .isi-lab :is(.card, .rounded-lg.bg-white):is(.p-4, .p-5) { padding: 1.5rem; }
+    .card { background: #fff; border-radius: 1.25rem; }
+    .isi-lab .card { border: 0; box-shadow: 0 1px 2px rgba(0,0,0,.03); }
+    .isi-lab .rounded-lg.bg-white { border-radius: 1.25rem; box-shadow: 0 1px 2px rgba(0,0,0,.03); }
+    .isi-lab :is(.card, .rounded-lg.bg-white):is(.p-4, .p-5) { padding: 1.25rem; }
     .isi-lab .bg-slate-50 { background: #f6f6f6; }
-    .isi-lab :is(.rounded-xl, .rounded-lg).bg-slate-50 { border-radius: 1.25rem; }
+    .isi-lab :is(.rounded-xl, .rounded-lg).bg-slate-50 { border-radius: 1rem; }
+    .isi-lab .gap-6 { gap: 1rem; }  .isi-lab .mt-6 { margin-top: 1rem; }  .isi-lab .mt-8 { margin-top: 1.5rem; }
+    .isi-lab .space-y-6 > :not([hidden]) ~ :not([hidden]) { margin-top: 1rem; }
+    /* <template> milik Alpine ikut dihitung sebagai anak pertama; kartu sesudahnya tidak perlu jarak atas */
+    .isi-lab .space-y-6 > template + * { margin-top: 0 !important; }
+    /* Kartu keadaan kosong: garis putus-putus tipis */
+    .isi-lab .rounded-lg.bg-white.p-10.text-center { background: transparent; border: 1.5px dashed #dcdce0; padding: 3rem 1.5rem; }
 
     /* Judul dan label */
     .label { font-size: .875rem; color: #71717a; font-weight: 500; }
-    .isi-lab h1 { font-size: 1.375rem; font-weight: 600; letter-spacing: -.01em; color: #18181b; }
-    .isi-lab h2 { letter-spacing: -.01em; }
+    .isi-lab h1 { font-size: 1.2rem; font-weight: 600; letter-spacing: -.015em; color: #18181b; }
+    .isi-lab h1 + p { font-size: .9rem; color: #71717a; max-width: 52rem; }
+    .isi-lab :is(h2, h3) { letter-spacing: -.01em; }
+    .isi-lab :is(.card, .rounded-lg.bg-white) :is(h2, h3).text-lg { font-size: 1rem; }
+    /* Angka besar di kartu: lebih kecil dan rapat */
+    .isi-lab .text-3xl { font-size: 1.6rem; line-height: 2rem; font-weight: 600; letter-spacing: -.02em; }
+    .isi-lab .text-2xl { font-size: 1.35rem; letter-spacing: -.015em; }
 
     /* Tombol utama, isian, dan slider */
-    .isi-lab button:is(.bg-sky-700, .bg-slate-800, .bg-slate-900) { border-radius: 9999px; padding-top: .7rem; padding-bottom: .7rem; }
+    .isi-lab button:is(.bg-sky-700, .bg-slate-800, .bg-slate-900) { border-radius: 9999px; padding-top: .6rem; padding-bottom: .6rem; font-size: .9rem; }
     .isi-lab :is(select, input[type="number"], input[type="text"]) { border-radius: .875rem; background: #f6f6f6; border: 0;
-      box-shadow: none; padding: .6rem .8rem; outline: none; }
+      box-shadow: none; padding: .5rem .75rem; outline: none; font-size: .9rem; }
     .isi-lab :is(select, input[type="number"], input[type="text"]):focus { box-shadow: 0 0 0 2px var(--hijau); background: #fff; }
     .isi-lab input[type="range"] { accent-color: var(--hijau); }
     .isi-lab input[type="file"]::file-selector-button { border-radius: 9999px; }
 
     /* Tabel: kepala abu-abu tipis, baris disorot lembut saat kursor lewat */
-    .isi-lab table thead th { font-weight: 500; color: #71717a; font-size: .8125rem; text-transform: none; letter-spacing: 0; }
+    .isi-lab table thead th { font-weight: 500; font-size: .8rem; text-transform: none; letter-spacing: 0; }
+    .isi-lab table thead th:not([class*="text-blue"]):not([class*="text-sky"]) { color: #a1a1aa; }  /* warna SA/GA tetap */
+    .isi-lab table :is(td, th) { border-color: #f1f1f2 !important; }
     .isi-lab table tbody tr { transition: background-color .15s; }
     .isi-lab table tbody tr:hover { background: #f6f6f6; }
     .isi-lab table tbody tr:hover td:first-child { border-radius: .75rem 0 0 .75rem; }
@@ -116,35 +131,35 @@
 
 {% macro ikon_samping(url, label, ic) -%}
 <a href="{{ url }}" data-tip="{{ label }}" aria-label="{{ label }}"
-   class="tip flex h-11 w-11 items-center justify-center rounded-full transition
-          {{ 'bg-sky-600 text-white shadow-[0_6px_16px_-6px_rgba(31,138,85,.7)]' if path == url else 'text-slate-500 hover:bg-slate-100 hover:text-slate-900' }}">{{ icon(ic) }}</a>
+   class="tip flex h-10 w-10 items-center justify-center rounded-full transition
+          {{ 'bg-sky-600 text-white shadow-[0_4px_12px_-4px_rgba(31,138,85,.6)]' if path == url else 'text-slate-500 hover:bg-slate-100 hover:text-slate-900' }}">{{ icon(ic, "h-[18px] w-[18px]") }}</a>
 {%- endmacro %}
 
-<body class="min-h-screen bg-[#efefef] font-sans text-slate-800 antialiased">
-<div class="mx-auto max-w-[1600px] px-4 py-4 lg:px-6 lg:py-5">
+<body class="min-h-screen bg-[#f2f2f3] font-sans text-slate-800 antialiased">
+<div class="mx-auto max-w-[1440px] px-4 py-3 lg:px-6 lg:py-4">
 
   <!-- ================= Bilah atas ================= -->
   <!-- Pembungkus berlatar abu-abu menutup celah di atas bilah, jadi isi halaman tidak terlihat menembus saat digulir -->
-  <div class="sticky top-0 z-30 -mx-4 -mt-4 bg-[#efefef] px-4 pt-4 lg:-mx-6 lg:-mt-5 lg:px-6 lg:pt-5">
-  <header class="flex items-center gap-4 rounded-full bg-white px-3 py-3 shadow-[0_10px_30px_-22px_rgba(0,0,0,.35)] lg:px-4">
+  <div class="sticky top-0 z-30 -mx-4 -mt-3 bg-[#f2f2f3] px-4 pt-3 lg:-mx-6 lg:-mt-4 lg:px-6 lg:pt-4">
+  <header class="flex items-center gap-3 rounded-full bg-white px-2.5 py-2 shadow-[0_1px_2px_rgba(0,0,0,.04),0_8px_24px_-20px_rgba(0,0,0,.3)]">
     <a href="/model" class="flex shrink-0 items-center gap-2.5 pl-1">
-      <span class="flex h-10 w-10 items-center justify-center rounded-full bg-sky-600 text-white">{{ icon("pulse") }}</span>
-      <span class="hidden text-xl font-bold tracking-tight text-sky-700 sm:block">Lab EWS</span>
+      <span class="flex h-9 w-9 items-center justify-center rounded-full bg-sky-600 text-white">{{ icon("pulse", "h-[18px] w-[18px]") }}</span>
+      <span class="hidden text-[1.05rem] font-bold tracking-tight text-sky-700 sm:block">Lab EWS</span>
     </a>
 
     <!-- Menu utama: halaman analisis -->
-    <nav class="mx-auto flex min-w-0 items-center gap-1 overflow-x-auto rounded-full bg-slate-100 p-1.5">
+    <nav class="mx-auto flex min-w-0 items-center gap-0.5 overflow-x-auto rounded-full bg-slate-100 p-1">
       {% for url, label, ic in menu[0][1] %}
-        <a href="{{ url }}" title="{{ label }}"
-           class="whitespace-nowrap rounded-full px-4 py-2 text-sm font-medium transition lg:px-5
-                  {{ 'bg-white text-slate-900 shadow-[0_2px_8px_-3px_rgba(0,0,0,.18)]' if path == url else 'text-slate-500 hover:text-slate-900' }}">{{ PENDEK.get(label, label) }}</a>
+        <a href="{{ url }}" title="{{ label }}" {% if path == url %}aria-current="page"{% endif %}
+           class="whitespace-nowrap rounded-full px-3.5 py-1.5 text-[.85rem] font-medium transition lg:px-4
+                  {{ 'bg-white text-slate-900 shadow-[0_1px_3px_rgba(0,0,0,.08)]' if path == url else 'text-slate-500 hover:text-slate-900' }}">{{ PENDEK.get(label, label) }}</a>
       {% endfor %}
     </nav>
 
     <!-- Status EWS, tombol bulat, dan akun -->
     <div class="flex shrink-0 items-center gap-2">
       <a href="/" title="Status EWS hari ini"
-         class="hidden items-center gap-2 rounded-full px-3.5 py-2.5 text-sm font-medium xl:flex
+         class="hidden items-center gap-2 rounded-full px-3 py-2 text-[.8rem] font-medium xl:flex
                 {{ 'bg-red-50 text-red-700' if status.alarm else 'bg-sky-50 text-sky-800' }}">
         <span class="relative flex h-2 w-2">
           {% if status.alarm %}<span class="absolute inline-flex h-full w-full animate-ping rounded-full bg-red-400 opacity-75"></span>{% endif %}
@@ -153,15 +168,15 @@
         {{ "Waspada" if status.alarm else "Normal" }} {{ "%.0f"|format(status.p * 100) }}%
       </a>
       <a href="/panduan" title="Panduan" aria-label="Panduan"
-         class="hidden h-11 w-11 items-center justify-center rounded-full bg-slate-100 text-slate-700 hover:bg-slate-200 md:flex">{{ icon("tanya") }}</a>
+         class="hidden h-9 w-9 items-center justify-center rounded-full bg-slate-100 text-slate-600 hover:bg-slate-200 md:flex">{{ icon("tanya", "h-[18px] w-[18px]") }}</a>
       <a href="/data" title="Pembaruan data" aria-label="Pembaruan data"
-         class="relative hidden h-11 w-11 items-center justify-center rounded-full bg-slate-100 text-slate-700 hover:bg-slate-200 md:flex">
-        {{ icon("refresh") }}
-        {% if data_age > 4 %}<span class="absolute right-2.5 top-2.5 h-2 w-2 rounded-full bg-amber-500 ring-2 ring-slate-100"></span>{% endif %}
+         class="relative hidden h-9 w-9 items-center justify-center rounded-full bg-slate-100 text-slate-600 hover:bg-slate-200 md:flex">
+        {{ icon("refresh", "h-[18px] w-[18px]") }}
+        {% if data_age > 4 %}<span class="absolute right-2 top-2 h-2 w-2 rounded-full bg-amber-500 ring-2 ring-slate-100"></span>{% endif %}
       </a>
       <div class="relative" x-data="{ buka: false }" @click.outside="buka = false" @keydown.escape.window="buka = false">
         <button type="button" @click="buka = !buka" class="flex items-center gap-1 rounded-full p-0.5 pr-1 hover:bg-slate-100" aria-label="Menu akun">
-          <span class="flex h-11 w-11 items-center justify-center rounded-full bg-gradient-to-br from-sky-500 to-sky-800 text-sm font-semibold uppercase text-white ring-2 ring-white">{{ (user or "?")[:1] }}</span>
+          <span class="flex h-9 w-9 items-center justify-center rounded-full bg-gradient-to-br from-sky-500 to-sky-800 text-[.8rem] font-semibold uppercase text-white">{{ (user or "?")[:1] }}</span>
           <span class="text-slate-400">{{ icon("bawah", "h-4 w-4") }}</span>
         </button>
         <div x-show="buka" x-cloak x-transition.opacity
@@ -179,37 +194,40 @@
   </div>
 
   <!-- Sapaan dan info data -->
-  <div class="mt-8 flex flex-wrap items-center justify-between gap-4 lg:pl-[88px]">
-    <h2 class="text-3xl font-medium tracking-tight text-slate-900 lg:text-[2.6rem] lg:leading-tight">
-      Selamat datang kembali, <span class="text-slate-400">{{ user }}</span>
-    </h2>
+  <div class="mt-6 flex flex-wrap items-end justify-between gap-3 lg:pl-[72px]">
+    <div>
+      <h2 class="text-[1.6rem] font-semibold leading-tight tracking-[-.02em] text-slate-900 lg:text-[1.85rem]">
+        Selamat datang kembali, <span class="font-medium text-slate-400">{{ user }}</span>
+      </h2>
+      <p class="mt-1 text-[.85rem] text-slate-500">Laboratorium seleksi variabel EWS dengan Simulated Annealing dan Genetic Algorithm</p>
+    </div>
     <div class="flex flex-wrap items-center gap-2">
-      <span class="flex items-center gap-2 rounded-full px-4 py-3 text-sm font-medium
+      <span class="flex items-center gap-2 rounded-full px-3.5 py-2 text-[.8rem] font-medium
                    {{ 'bg-amber-50 text-amber-800' if data_age > 4 else 'bg-white text-slate-700' }}">
-        {{ icon("kalender", "h-[18px] w-[18px]") }} Data per {{ tanggal_data }}{% if data_age > 4 %}, tertinggal {{ data_age }} hari{% endif %}
+        {{ icon("kalender", "h-4 w-4") }} Data per {{ tanggal_data }}{% if data_age > 4 %}, tertinggal {{ data_age }} hari{% endif %}
       </span>
-      <a href="/data" class="flex items-center gap-2 rounded-full bg-white px-4 py-3 text-sm font-medium text-slate-900 hover:bg-slate-50">
-        {{ icon("refresh", "h-[18px] w-[18px]") }} Perbarui data
+      <a href="/data" class="flex items-center gap-2 rounded-full bg-slate-900 px-3.5 py-2 text-[.8rem] font-medium text-white hover:bg-slate-800">
+        {{ icon("refresh", "h-4 w-4") }} Perbarui data
       </a>
     </div>
   </div>
 
-  <div class="mt-6 flex gap-6">
+  <div class="mt-5 flex gap-5">
 
     <!-- ================= Bilah samping ikon ================= -->
-    <aside class="sticky top-28 hidden h-[calc(100vh-13rem)] w-16 shrink-0 flex-col justify-between lg:flex">
-      <div class="flex flex-col gap-4">
-        <div class="flex flex-col items-center gap-2 rounded-full bg-white p-2.5">
+    <aside class="sticky top-[5.25rem] hidden h-[calc(100vh-11rem)] w-[52px] shrink-0 flex-col justify-between lg:flex">
+      <div class="flex flex-col gap-3">
+        <div class="flex flex-col items-center gap-1 rounded-full bg-white p-1.5 shadow-[0_1px_2px_rgba(0,0,0,.04)]">
           {% for url, label, ic in menu[1][1] %}{{ ikon_samping(url, label, ic) }}{% endfor %}
         </div>
-        <div class="flex flex-col items-center gap-2 rounded-full bg-white p-2.5">
+        <div class="flex flex-col items-center gap-1 rounded-full bg-white p-1.5 shadow-[0_1px_2px_rgba(0,0,0,.04)]">
           {% for url, label, ic in PUBLIK %}{{ ikon_samping(url, label, ic) }}{% endfor %}
         </div>
       </div>
-      <div class="flex flex-col items-center gap-2 rounded-full bg-white p-2.5">
+      <div class="flex flex-col items-center gap-1 rounded-full bg-white p-1.5 shadow-[0_1px_2px_rgba(0,0,0,.04)]">
         {{ ikon_samping("/panduan#masalah", "Masalah yang sering muncul", "tanya") }}
         <a href="/keluar" data-tip="Keluar" aria-label="Keluar"
-           class="tip flex h-11 w-11 items-center justify-center rounded-full text-slate-500 hover:bg-red-50 hover:text-red-600">{{ icon("keluar") }}</a>
+           class="tip flex h-10 w-10 items-center justify-center rounded-full text-slate-500 hover:bg-red-50 hover:text-red-600">{{ icon("keluar", "h-[18px] w-[18px]") }}</a>
       </div>
     </aside>
 
@@ -234,30 +252,91 @@
   const fmt = (v, d = 1) => Number(v).toLocaleString("id-ID", { minimumFractionDigits: d, maximumFractionDigits: d });
   const pct = (v, d = 1) => fmt(v * 100, d) + "%";
 
-  // Tema grafik laboratorium: huruf, warna, garis bantu tipis, batang bersudut bulat, tooltip putih.
-  // echarts.init dibungkus agar semua grafik di halaman lab otomatis memakai tema ini.
+  // ================= Tema dan pemoles grafik =================
+  // 1. registerTheme: gaya dasar (huruf, warna, sumbu, tooltip).
+  // 2. rapikan(): dijalankan pada setiap setOption di halaman lab, jadi grafik di semua halaman
+  //    ikut modern tanpa perlu disunting satu per satu (judul rata kiri, legenda kanan atas,
+  //    garis halus dengan arsiran gradasi, batang ramping bersudut bulat).
   (function () {
     const huruf = '"Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif';
+    const PALET = ["#1f8a55", "#2563eb", "#f59e0b", "#7c3aed", "#a1a1aa"];
     const angkaID = v => (typeof v === "number" ? v.toLocaleString("id-ID", { maximumFractionDigits: 4 }) : v);
-    const sumbu = { axisLine: { lineStyle: { color: "#e4e4e7" } }, axisTick: { show: false },
-                    axisLabel: { color: "#71717a", fontSize: 12 }, splitLine: { lineStyle: { color: "#f1f1f2" } },
-                    nameTextStyle: { color: "#71717a", fontSize: 12 } };
+    const sumbu = { axisLine: { show: true, lineStyle: { color: "#e4e4e7" } }, axisTick: { show: false },
+                    axisLabel: { color: "#a1a1aa", fontSize: 11, margin: 10 },
+                    splitLine: { lineStyle: { color: "#f1f1f2", type: [3, 4] } },
+                    nameTextStyle: { color: "#a1a1aa", fontSize: 11 } };
+    const sumbuNilai = { ...sumbu, axisLine: { show: false }, axisLabel: { ...sumbu.axisLabel, formatter: angkaID } };
     echarts.registerTheme("lab", {
-      color: ["#1f8a55", "#2563eb", "#f59e0b", "#7c3aed", "#a1a1aa"],
+      color: PALET,
       textStyle: { fontFamily: huruf, color: "#3f3f46" },
-      title: { textStyle: { fontFamily: huruf, fontSize: 14, fontWeight: 600, color: "#18181b" } },
-      legend: { icon: "roundRect", itemWidth: 12, itemHeight: 12, itemGap: 16, textStyle: { color: "#52525b", fontSize: 12 } },
-      tooltip: { backgroundColor: "#fff", borderColor: "#e4e4e7", borderWidth: 1, padding: [10, 12],
-                 textStyle: { color: "#27272a", fontSize: 13 }, extraCssText: "border-radius:14px;box-shadow:0 12px 30px -12px rgba(0,0,0,.25);" },
-      categoryAxis: sumbu, timeAxis: sumbu,
-      valueAxis: { ...sumbu, axisLabel: { ...sumbu.axisLabel, formatter: angkaID } },   // 2.040 dan 0,5 (format Indonesia)
-      logAxis: { ...sumbu, axisLabel: { ...sumbu.axisLabel, formatter: angkaID } },
-      bar: { itemStyle: { borderRadius: [8, 8, 8, 8] } },
-      line: { symbolSize: 6, lineStyle: { width: 2.5 } },
+      title: { textStyle: { fontFamily: huruf, fontSize: 13, fontWeight: 600, color: "#18181b" } },
+      legend: { icon: "circle", itemWidth: 8, itemHeight: 8, itemGap: 14, textStyle: { color: "#71717a", fontSize: 11.5 } },
+      tooltip: { backgroundColor: "rgba(24,24,27,.92)", borderWidth: 0, padding: [8, 11],
+                 textStyle: { color: "#fafafa", fontSize: 12 },
+                 extraCssText: "border-radius:10px;box-shadow:0 10px 30px -10px rgba(0,0,0,.4);backdrop-filter:blur(4px);",
+                 axisPointer: { lineStyle: { color: "#d4d4d8", type: [3, 3] }, crossStyle: { color: "#d4d4d8" } } },
+      categoryAxis: sumbu, timeAxis: sumbu, valueAxis: sumbuNilai, logAxis: sumbuNilai,
+      bar: { itemStyle: { borderRadius: [6, 6, 0, 0] } },
+      line: { symbolSize: 6, lineStyle: { width: 2 } },
+      boxplot: { itemStyle: { borderWidth: 1.5 } },
     });
+
+    // Warna hex menjadi rgba dengan transparansi a
+    const rgba = (hex, a) => {
+      const h = hex.replace("#", ""); const n = parseInt(h.length === 3 ? h.replace(/./g, c => c + c) : h, 16);
+      return `rgba(${n >> 16 & 255},${n >> 8 & 255},${n & 255},${a})`;
+    };
+    const gradasi = warna => ({ color: new echarts.graphic.LinearGradient(0, 0, 0, 1,
+      [{ offset: 0, color: rgba(warna, 0.22) }, { offset: 1, color: rgba(warna, 0) }]) });
+
+    function rapikan(o) {
+      if (!o || typeof o !== "object") return o;
+      const judul = o.title && !Array.isArray(o.title) && o.title.text;
+      if (judul) o.title = { ...o.title, left: 0, top: 0, textStyle: { ...(o.title.textStyle || {}), fontSize: 13 } };
+      const legenda = o.legend && !Array.isArray(o.legend);
+      if (legenda) { const { bottom, left, ...l } = o.legend; o.legend = { ...l, top: 0, right: 0 }; }
+      if (o.grid && !Array.isArray(o.grid)) {
+        const xa = Array.isArray(o.xAxis) ? o.xAxis[0] : o.xAxis;
+        const g = { ...o.grid };
+        const ya = [].concat(o.yAxis || []);
+        if (judul || legenda) g.top = Math.max(g.top || 0, legenda && judul ? 52 : 44);
+        if (judul && ya.some(y => y && y.name)) g.top = Math.max(g.top, 64);   // ruang untuk nama sumbu Y di bawah judul
+        if (legenda && (g.bottom || 0) > 40) g.bottom = xa && xa.name ? 46 : 28;
+        o.grid = g;
+      }
+      if (Array.isArray(o.series)) {
+        const jumlahGaris = o.series.filter(x => x.type === "line").length;
+        o.series = o.series.map((x, i) => {
+          if (x.type === "line") {
+            // Deret panjang dihaluskan; deret pendek (beberapa titik) tetap lurus dan titiknya terlihat,
+            // karena lengkungan di antara sedikit titik akan menampilkan pola yang tidak ada di data.
+            const panjang = Array.isArray(x.data) && x.data.length > 20;
+            x = panjang ? { showSymbol: false, smooth: 0.35, smoothMonotone: "x", ...x }
+                        : { symbol: "circle", symbolSize: 7, ...x, itemStyle: { borderColor: "#fff", borderWidth: 2, ...(x.itemStyle || {}) } };
+            x.lineStyle = { width: 2, ...(x.lineStyle || {}) };
+            const warna = typeof x.color === "string" ? x.color : PALET[i % PALET.length];
+            const bolehArsir = warna.startsWith("#") && x.yAxisIndex == null && !x.stack;
+            if (bolehArsir && x.areaStyle && !x.areaStyle.color) x.areaStyle = gradasi(warna);
+            else if (bolehArsir && !x.areaStyle && jumlahGaris === 1) x.areaStyle = gradasi(warna);
+          }
+          if (x.type === "bar") x = { barMaxWidth: 30, ...x };
+          return x;
+        });
+      }
+      return o;
+    }
+
     const asli = echarts.init;
-    echarts.init = (el, tema, opsi) => asli(el, tema || "lab", opsi);
+    echarts.init = (el, tema, opsi) => {
+      const c = asli(el, tema || "lab", opsi);
+      const pasang = c.setOption.bind(c);
+      c.setOption = (o, ...sisa) => pasang(rapikan(o), ...sisa);
+      return c;
+    };
   })();
+
+  // Di layar sempit menu atas bisa digulir; geser supaya halaman aktif terlihat
+  document.querySelector('header nav a[aria-current="page"]')?.scrollIntoView({ block: "nearest", inline: "center" });
 
   // Semua grafik ECharts ikut menyesuaikan ukuran jendela
   window.addEventListener("resize", () => document.querySelectorAll("[_echarts_instance_]")
