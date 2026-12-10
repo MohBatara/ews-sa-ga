@@ -1,0 +1,242 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui %}
+{% block title %}Pemantauan{% endblock %}
+{% macro angka(v, d=1) -%}
+{{ ("{:,.%df}" % d).format(v).replace(",", "X").replace(".", ",").replace("X", ".") }}
+{%- endmacro %}
+{% macro tanggal(t) -%}
+{% set b = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"] %}
+{%- set x = t.split("-") -%}{{ x[2]|int }} {{ b[x[1]|int - 1] }} {{ x[0] }}
+{%- endmacro %}
+
+{% block judul %}Pemantauan EWS{% endblock %}
+{% block sub %}Kondisi pasar dan peluang tekanan {{ ews.horizon }} hari bursa ke depan, sama dengan yang dilihat pengunjung situs publik.{% endblock %}
+
+{% block content %}
+{% set L = ews.latest %}
+{% set up = L.p - L.p_5d_ago %}
+{% set PCT = "%"|safe %}
+
+<!-- ================= Angka utama ================= -->
+<div class="grid grid-cols-2 gap-4 xl:grid-cols-4">
+  {{ ui.kpi("target", "merah" if L.alarm else "hijau", "Peluang tekanan hari ini", angka(L.p * 100, 1) ~ PCT,
+            sub=("naik " if up > 0 else "turun ") ~ angka((up * 100)|abs, 1) ~ " poin dari 5 hari lalu",
+            lencana="Waspada" if L.alarm else "Normal", warna_lencana="merah" if L.alarm else "hijau",
+            bantu="Peluang bahwa dalam " ~ ews.horizon ~ " hari bursa ke depan ada hari tekanan. Status Waspada bila peluang di atas ambang " ~ angka(ews.cutoff * 100, 1) ~ "%.") }}
+  {{ ui.kpi("pulse", "merah" if L.stress_today else "biru", "Indeks Tekanan Pasar", angka(L.itp, 2),
+            sub=("di atas" if L.stress_today else "di bawah") ~ " batas hari tekanan " ~ angka(ews.itp_threshold, 2),
+            lencana="hari tekanan" if L.stress_today else "", warna_lencana="merah",
+            bantu="Ukuran tekanan hari ini: perubahan kurs 5 hari, penurunan IHSG 5 hari, dan volatilitas IHSG 20 hari, masing-masing dalam skor-z.") }}
+  {{ ui.kpi("bendera", "kuning", "Hari Waspada", L.alarms_20d ~ "<small> / 20</small>"|safe, sub="dalam 20 hari bursa terakhir") }}
+  {{ ui.kpi("kalender", "ungu", "Hari tekanan terakhir", tanggal(L.last_stress_date) if L.last_stress_date else "Belum ada",
+            sub=(L.days_since_stress ~ " hari bursa yang lalu") if L.days_since_stress is not none else "") }}
+</div>
+
+<!-- ================= Gauge dan tren ================= -->
+<div class="mt-4 grid grid-cols-1 gap-4 xl:grid-cols-12">
+  <div class="card flex flex-col p-5 xl:col-span-4">
+    {% call ui.judul("Kondisi terbaru", "perisai", "merah" if L.alarm else "hijau", "Data per " ~ tanggal(L.date)) %}
+      {{ ui.pil("Waspada", "merah") if L.alarm else ui.pil("Normal", "hijau") }}
+    {% endcall %}
+    <div id="gauge" class="flex-1" style="min-height: 230px"></div>
+    <p class="text-center text-[.86rem] leading-snug text-slate-600">
+      {% if L.alarm %}Peluang sekitar <b class="text-slate-900">{{ angka(L.ratio, 1) }} kali</b> ambang alarm. Kondisi mirip hari-hari menjelang tekanan.
+      {% else %}Peluang di bawah ambang alarm. Belum ada tanda tekanan yang menonjol.{% endif %}
+    </p>
+    <div class="mt-4 grid grid-cols-3 gap-2">
+      <div class="petak !p-3 text-center"><div class="petak-label">Ambang</div><div class="text-[1.05rem] font-semibold">{{ angka(ews.cutoff * 100, 1) }}%</div></div>
+      <div class="petak !p-3 text-center"><div class="petak-label">5 hari lalu</div><div class="text-[1.05rem] font-semibold">{{ angka(L.p_5d_ago * 100, 1) }}%</div></div>
+      <div class="petak !p-3 text-center"><div class="petak-label">Rentang</div><div class="text-[1.05rem] font-semibold">{{ ews.horizon }} hari</div></div>
+    </div>
+  </div>
+
+  <div class="card p-5 xl:col-span-8">
+    {% call ui.judul("Peluang tekanan dari hari ke hari", "chart", "biru", "Garis merah = status Waspada, pita merah muda = hari tekanan yang benar-benar terjadi") %}
+      <div id="trend-rentang" class="tab-halaman !shadow-none ring-1 ring-slate-200/70">
+        {% for n, lab in [(63, "3 bulan"), (125, "6 bulan"), (250, "1 tahun"), (750, "3 tahun")] %}
+          <button type="button" data-n="{{ n }}" data-label="{{ lab }}">{{ lab }}</button>
+        {% endfor %}
+      </div>
+    {% endcall %}
+    <div id="trend" style="height: 300px"></div>
+    <p id="trend-ringkas" class="mt-2 rounded-xl bg-[#f7f7f8] px-4 py-3 text-[.84rem] leading-snug text-slate-600"></p>
+  </div>
+</div>
+
+<!-- ================= Pendorong dan ITP ================= -->
+<div class="mt-4 grid grid-cols-1 gap-4 xl:grid-cols-12">
+  <div class="card p-5 xl:col-span-5">
+    {% call ui.judul("Pendorong peluang hari ini", "sinyal", "ungu", "Kontribusi tiap indikator pada skala log-odds",
+                     bantu="Kontribusi = koefisien dikali nilai indikator terstandardisasi, lag 0 dan lag 5 dijumlah. Ke kanan menaikkan peluang tekanan, ke kiri menurunkannya.") %}
+      <div class="flex gap-1.5">{{ ui.pil("menaikkan", "merah") }}{{ ui.pil("menurunkan", "hijau") }}</div>
+    {% endcall %}
+    <div id="pendorong" style="height: {{ 24 + (ews.contrib[:8]|length) * 34 }}px"></div>
+  </div>
+
+  <div class="card p-5 xl:col-span-7">
+    {{ ui.judul("Indeks Tekanan Pasar, 1 tahun", "pulse", "biru", "Garis putus-putus = batas hari tekanan " ~ angka(ews.itp_threshold, 2),
+                bantu="ITP mengukur tekanan hari ini, sedangkan peluang di sebelah kiri meramal 10 hari ke depan. Hari dengan ITP di atas batas menjadi target model.") }}
+    <div id="itp" style="height: {{ 24 + (ews.contrib[:8]|length) * 34 }}px"></div>
+  </div>
+</div>
+
+<!-- ================= Indikator pasar ================= -->
+<div class="mt-6 flex flex-wrap items-end justify-between gap-3">
+  <div>
+    <h2 class="judul-kartu !text-[1.05rem]">Indikator pasar</h2>
+    <p class="sub-kartu">3 bulan terakhir. Merah = arah yang biasanya menambah tekanan bagi pasar Indonesia</p>
+  </div>
+  <a href="/data" class="text-[.84rem] font-medium text-[#1f8a55] hover:underline">Tabel 30 hari terakhir</a>
+</div>
+<div class="mt-3 grid grid-cols-2 gap-4 md:grid-cols-3 2xl:grid-cols-6">
+  {% for m in market %}
+    {% set buruk = (m.chg5 * m.risk) > 0 %}
+    {% set ubah = m.chg5 if m.is_pct_point else m.chg5 * 100 %}
+    <div class="kpi !gap-1">
+      <span class="kpi-label">{{ m.name }}</span>
+      <span class="text-[1.3rem] font-semibold tracking-tight text-slate-900">{{ angka(m.value, 2) }}</span>
+      <span class="text-[.76rem] {{ 'text-slate-500' if m.risk == 0 else ('text-red-600' if buruk else 'text-emerald-700') }}">
+        {{ "+" if ubah > 0 else "" }}{{ angka(ubah, 2) }}{{ " poin" if m.is_pct_point else "%" }} dalam 5 hari</span>
+      <div id="spark-{{ m.key }}" class="mt-1" style="height: 48px"></div>
+    </div>
+  {% endfor %}
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const E = {{ ews | tojson }};
+const M = {{ market | tojson }};
+const cut = E.cutoff;
+const BIRU = "#2563eb", MERAH = "#dc2626", HIJAU = "#1f8a55";
+const BULAN = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
+const tglPanjang = s => { const t = new Date(s + "T00:00:00"); return `${t.getDate()} ${BULAN[t.getMonth()]} ${t.getFullYear()}`; };
+// Label sumbu: satu label per bulan; untuk rentang panjang hanya Januari
+const labelBulan = (d, jarang) => ({
+  interval: (i, v) => i > 0 && v.slice(0, 7) !== d[i - 1].slice(0, 7) && (!jarang || v.slice(5, 7) === "01"),
+  formatter: v => { const m = +v.slice(5, 7); return m === 1 || jarang ? `${BULAN[m - 1]} ${v.slice(2, 4)}` : BULAN[m - 1]; },
+});
+
+// Gauge: busur terisi sampai peluang hari ini, lintasan hijau di bawah ambang dan merah di atasnya
+(function () {
+  const p = E.latest.p, gMax = Math.max(0.5, Math.ceil(Math.max(p, cut * 2) * 10) / 10);
+  const el = document.getElementById("gauge"), chart = echarts.init(el);
+  const jari = () => Math.min(el.clientHeight * 0.6, el.clientWidth / 2 - 14);
+  window.addEventListener("resize", () => chart.setOption({ series: [{ radius: jari() }] }));
+  chart.setOption({
+    series: [{
+      type: "gauge", min: 0, max: gMax, startAngle: 210, endAngle: -30, radius: jari(), center: ["50%", "64%"], silent: true,
+      progress: { show: true, roundCap: true, width: 16, itemStyle: { color: p >= cut ? MERAH : HIJAU } },
+      axisLine: { roundCap: true, lineStyle: { width: 16, color: [[cut / gMax, "#d7efe1"], [1, "#fbe0e0"]] } },
+      pointer: { show: false }, anchor: { show: false }, axisTick: { show: false }, splitLine: { show: false }, axisLabel: { show: false },
+      title: { offsetCenter: [0, "20%"], color: "#71717a", fontSize: 12 },
+      detail: { offsetCenter: [0, "-8%"], color: "#18181b", fontSize: 38, fontWeight: 600, formatter: v => fmt(v * 100, 1) + "%" },
+      data: [{ value: p, name: "peluang " + E.horizon + " hari bursa" }],
+    }],
+  });
+})();
+
+// Tren peluang: biru = Normal, merah = Waspada; pita = hari tekanan yang terjadi
+(function () {
+  const S = E.series, H = E.horizon || 10;
+  const chart = echarts.init(document.getElementById("trend"));
+  function kelompok(flags, celah) {
+    const out = []; let a = -1, b = -1;
+    flags.forEach((f, i) => { if (!f) return; if (a >= 0 && i - b <= celah + 1) b = i; else { if (a >= 0) out.push([a, b]); a = b = i; } });
+    if (a >= 0) out.push([a, b]);
+    return out;
+  }
+  // Ringkasan: berapa periode Waspada yang diikuti tekanan, dan berapa periode tekanan yang didahului Waspada
+  function ringkasan(p, st, label) {
+    const waspada = kelompok(p.map(v => v >= cut), 3), tekanan = kelompok(st.map(Boolean), 3);
+    const kena = ([a, b]) => st.slice(a + 1, b + H + 1).some(Boolean);
+    const selesai = waspada.filter(w => kena(w) || w[1] + H < p.length), tepat = selesai.filter(kena).length;
+    const o = S.p.length - p.length;
+    const didahului = tekanan.filter(([a]) => S.p.slice(Math.max(0, o + a - H), o + a).some(v => v >= cut)).length;
+    let t = `${label}: <b>${waspada.length}</b> periode Waspada`;
+    if (selesai.length) t += `, ${tepat} dari ${selesai.length} yang sudah bisa dinilai diikuti hari tekanan`;
+    if (waspada.length > selesai.length) t += `, ${waspada.length - selesai.length} belum lewat ${H} hari bursa`;
+    t += tekanan.length ? `. <b>${didahului} dari ${tekanan.length}</b> periode hari tekanan didahului peringatan.` : ". Tidak ada hari tekanan.";
+    return t;
+  }
+  function gambar(n, label) {
+    const d = S.dates.slice(-n), p = S.p.slice(-n), st = S.stress.slice(-n), iA = p.length - 1;
+    document.getElementById("trend-ringkas").innerHTML = ringkasan(p, st, label);
+    chart.setOption({
+      grid: { left: 42, right: 16, top: 16, bottom: 28 },
+      tooltip: { trigger: "axis", formatter: ps => { const i = ps[0].dataIndex, w = p[i] >= cut;
+        return `<b>${tglPanjang(d[i])}</b><br>Peluang <b>${pct(p[i], 1)}</b><br>Status <b style="color:${w ? MERAH : HIJAU}">${w ? "Waspada" : "Normal"}</b>` +
+               (st[i] ? `<br><span style="color:${MERAH}">Hari tekanan terjadi</span>` : ""); } },
+      xAxis: { type: "category", data: d, boundaryGap: true, axisTick: { show: false }, axisLabel: labelBulan(d, n > 300) },
+      yAxis: { type: "value", min: 0, max: 1, interval: 0.25, axisLabel: { formatter: v => Math.round(v * 100) + "%" } },
+      visualMap: { show: false, seriesIndex: 0, dimension: 1, pieces: [{ min: 0, max: cut, color: BIRU }, { min: cut, max: 1, color: MERAH }] },
+      series: [
+        { name: "Peluang", type: "line", data: p, showSymbol: false, smooth: false, z: 3, lineStyle: { width: n > 300 ? 1.4 : 2 }, areaStyle: { color: "transparent" },
+          markLine: { silent: true, symbol: "none", data: [{ yAxis: cut }], lineStyle: { color: "#71717a", type: [4, 4], width: 1 },
+                      label: { position: "insideStartTop", color: "#52525b", fontSize: 11, formatter: "Ambang " + fmt(cut * 100, 1) + "%" } },
+          markPoint: { symbol: "circle", symbolSize: 10, data: [{ coord: [iA, p[iA]] }],
+                       itemStyle: { color: p[iA] >= cut ? MERAH : BIRU, borderColor: "#fff", borderWidth: 2 },
+                       label: { show: true, position: "left", distance: 8, color: "#18181b", fontSize: 11, fontWeight: 600,
+                                backgroundColor: "rgba(255,255,255,.92)", padding: [3, 6], borderRadius: 6, formatter: "Hari ini " + pct(p[iA], 1) } } },
+        { name: "Hari tekanan", type: "bar", data: st.map(x => (x ? 1 : 0)), z: 1, silent: true, barWidth: "100%",
+          itemStyle: { color: "rgba(220,38,38,.13)", borderRadius: 0 }, tooltip: { show: false } },
+      ],
+    }, true);
+  }
+  const tombol = [...document.querySelectorAll("#trend-rentang button")];
+  function pilih(btn) { tombol.forEach(b => b.setAttribute("aria-selected", b === btn)); gambar(+btn.dataset.n, btn.dataset.label); }
+  tombol.forEach(b => b.addEventListener("click", () => pilih(b)));
+  pilih(tombol[1]);
+})();
+
+// Pendorong: batang divergen, merah = menaikkan peluang, hijau = menurunkan
+(function () {
+  const C = E.contrib.slice(0, 8).reverse();
+  const batas = Math.max(...C.map(c => Math.abs(c.kontribusi))) * 1.35;   // sumbu simetris, ruang untuk angka di ujung batang
+  echarts.init(document.getElementById("pendorong")).setOption({
+    tooltip: { trigger: "axis", axisPointer: { type: "shadow" },
+               formatter: ps => `${C[ps[0].dataIndex].label}<br>kontribusi <b>${fmt(ps[0].value, 2)}</b> (log-odds)` },
+    grid: { left: 8, right: 8, top: 4, bottom: 4, containLabel: true },
+    xAxis: { type: "value", min: -batas, max: batas, axisLabel: { show: false }, splitLine: { show: false } },
+    yAxis: { type: "category", data: C.map(c => c.label), axisLine: { show: false }, axisTick: { show: false },
+             axisLabel: { fontSize: 11.5, color: "#3f3f46", width: 210, overflow: "truncate" } },
+    series: [{ type: "bar", barWidth: 16,
+               label: { show: true, fontSize: 11, color: "#71717a", formatter: p => fmt(p.value, 2) },
+               data: C.map(c => ({ value: c.kontribusi, label: { position: c.kontribusi >= 0 ? "right" : "left" },
+                                   itemStyle: { color: c.kontribusi > 0 ? MERAH : HIJAU,
+                                                borderRadius: c.kontribusi > 0 ? [0, 5, 5, 0] : [5, 0, 0, 5] } })) }],
+  });
+})();
+
+// ITP 1 tahun dengan batas hari tekanan
+(function () {
+  const S = E.series, n = 250, d = S.dates.slice(-n), v = S.itp.slice(-n), batas = E.itp_threshold;
+  echarts.init(document.getElementById("itp")).setOption({
+    grid: { left: 40, right: 16, top: 16, bottom: 28 },
+    tooltip: { trigger: "axis", formatter: ps => `<b>${tglPanjang(d[ps[0].dataIndex])}</b><br>ITP <b>${fmt(ps[0].value, 2)}</b>` },
+    xAxis: { type: "category", data: d, boundaryGap: false, axisTick: { show: false }, axisLabel: labelBulan(d, false) },
+    yAxis: { type: "value", scale: true },
+    visualMap: { show: false, dimension: 1, pieces: [{ min: -100, max: batas, color: BIRU }, { min: batas, max: 100, color: MERAH }] },
+    series: [{ type: "line", data: v, showSymbol: false, smooth: false, lineStyle: { width: 1.6 }, areaStyle: { color: "transparent" },
+               markLine: { silent: true, symbol: "none", data: [{ yAxis: batas }, { yAxis: 0 }],
+                           lineStyle: { color: "#71717a", type: [4, 4], width: 1 },
+                           label: { position: "insideStartTop", fontSize: 11, color: "#52525b",
+                                    formatter: p => (p.value > 0 ? "Batas " + fmt(batas, 2) : "") } } }],
+  });
+})();
+
+// Sparkline 3 bulan tiap indikator pasar
+for (const m of M) {
+  const s = m.series.slice(-63);
+  const warna = m.risk === 0 ? "#71717a" : (m.chg5 * m.risk > 0 ? MERAH : HIJAU);
+  echarts.init(document.getElementById("spark-" + m.key)).setOption({
+    grid: { left: 0, right: 0, top: 2, bottom: 2 },
+    tooltip: { trigger: "axis", formatter: ps => `${tglPanjang(s[ps[0].dataIndex][0])}<br><b>${fmt(ps[0].value, 2)}</b>` },
+    xAxis: { type: "category", show: false, data: s.map(r => r[0]) },
+    yAxis: { type: "value", show: false, scale: true },
+    series: [{ type: "line", showSymbol: false, smooth: false, data: s.map(r => r[1]), lineStyle: { width: 1.6, color: warna },
+               areaStyle: { color: warna, opacity: 0.08 } }],
+  });
+}
+</script>
+{% endblock %}

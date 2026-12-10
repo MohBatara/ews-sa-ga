@@ -124,6 +124,7 @@ PUBLIC_NAV = [
 ]
 LAB_MENU = [
     ("Laboratorium Model", [
+        ("/pantau", "Pemantauan", "pulse"),
         ("/model", "Model Peringatan", "cube"),
         ("/sa", "Simulated Annealing", "flame"),
         ("/ga", "Genetic Algorithm", "dna"),
@@ -168,7 +169,7 @@ def api_user(request: Request) -> str:
 
 def safe_next(path: str | None) -> str:
     """Hanya izinkan alamat di dalam aplikasi ini (mencegah pengalihan ke situs lain)."""
-    return path if path and path.startswith("/") and not path.startswith("//") else "/model"
+    return path if path and path.startswith("/") and not path.startswith("//") else "/pantau"
 
 
 def render(request: Request, template: str, **context) -> HTMLResponse:
@@ -189,7 +190,7 @@ def halaman_masuk(request: Request, next: str | None = None):
 
 @app.post("/masuk", response_class=HTMLResponse)
 async def proses_masuk(request: Request, username: str = Form(...), password: str = Form(...),
-                       next: str = Form("/model")):
+                       next: str = Form("/pantau")):
     if await asyncio.to_thread(auth.verify, username.strip(), password):
         request.session["user"] = username.strip()
         return RedirectResponse(safe_next(next), status_code=303)
@@ -283,6 +284,12 @@ def get_uji() -> dict | None:
     hasil = uji_tambahan(get_data(), terpilih, label_pendek)
     hasil["stabilitas"] = baca_stabilitas(RESULTS_DIR, label_pendek)
     return hasil
+
+
+@app.get("/pantau", response_class=HTMLResponse)
+def pantau(request: Request, user: str = Depends(page_user)):
+    """Halaman pertama laboratorium: grafik pantauan yang sama dengan Beranda situs publik."""
+    return render(request, "pantau.html", ews=get_ews(), market=get_market())
 
 
 @app.get("/model", response_class=HTMLResponse)

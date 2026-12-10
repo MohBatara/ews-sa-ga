@@ -202,7 +202,7 @@
   <!-- Pembungkus berlatar abu-abu menutup celah di atas bilah, jadi isi halaman tidak terlihat menembus saat digulir -->
   <div class="sticky top-0 z-30 -mx-4 -mt-3 bg-[#f2f2f3] px-4 pt-3 lg:-mx-6 lg:-mt-4 lg:px-6 lg:pt-4">
   <header class="flex items-center gap-3 rounded-full bg-white px-2.5 py-2 shadow-[0_1px_2px_rgba(0,0,0,.04),0_8px_24px_-20px_rgba(0,0,0,.3)]">
-    <a href="/model" class="flex shrink-0 items-center gap-2.5 pl-1">
+    <a href="/pantau" class="flex shrink-0 items-center gap-2.5 pl-1">
       <span class="flex h-9 w-9 items-center justify-center rounded-full bg-sky-600 text-white">{{ icon("pulse", "h-[18px] w-[18px]") }}</span>
       <span class="hidden text-[1.05rem] font-bold tracking-tight text-sky-700 sm:block">Lab EWS</span>
     </a>
@@ -218,7 +218,7 @@
 
     <!-- Status EWS, tombol bulat, dan akun -->
     <div class="flex shrink-0 items-center gap-2">
-      <a href="/" title="Status EWS hari ini"
+      <a href="/pantau" title="Status EWS hari ini"
          class="hidden items-center gap-2 rounded-full px-3 py-2 text-[.8rem] font-medium xl:flex
                 {{ 'bg-red-50 text-red-700' if status.alarm else 'bg-sky-50 text-sky-800' }}">
         <span class="relative flex h-2 w-2">
