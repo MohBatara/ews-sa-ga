@@ -6,6 +6,14 @@
 {% block judul %}Pembaruan Data{% endblock %}
 {% block sub %}Data pasar diperbarui tiap hari dan peluang tekanan dihitung ulang. Model tetap, karena diestimasi dari data 2006 sampai 2019.{% endblock %}
 
+{% macro angka(v, d=1) -%}
+{{ ("{:,.%df}" % d).format(v).replace(",", "X").replace(".", ",").replace("X", ".") }}
+{%- endmacro %}
+{% macro tanggal(t) -%}
+{% set b = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"] %}
+{%- set x = t.split("-") -%}{{ x[2]|int }} {{ b[x[1]|int - 1] }} {{ x[0] }}
+{%- endmacro %}
+
 {% block content %}
 {% set NAMES = {"usdidr": "Kurs USD/IDR", "ihsg": "IHSG", "vix": "VIX", "dolar_as": "Indeks dolar AS",
                 "yield_as10": "Yield obligasi AS 10 th", "brent": "Minyak Brent"} %}
@@ -56,6 +64,69 @@
   </div>
 </template>
 <p x-show="error" x-text="error" class="mt-4 rounded-xl bg-red-50 p-4 text-sm text-red-700 ring-1 ring-red-200"></p>
+
+{% if terakhir and terakhir.baris %}
+{% set T = terakhir %}
+<!-- ================= Data hari bursa terakhir ================= -->
+<div class="card mt-4 p-5" x-data="{ n: 10 }">
+  {% call ui.judul("Data hari bursa terakhir", "grid", "biru", "Harga penutupan, Indeks Tekanan Pasar, dan peluang tekanan per hari bursa IHSG",
+                   bantu="Angka kecil di bawah harga = perubahan dari hari bursa sebelumnya. Merah = arah yang biasanya menambah tekanan bagi pasar Indonesia. Angka abu-abu miring = pasar itu libur pada tanggal tersebut, jadi yang ditampilkan penutupan terakhirnya.") %}
+    <div class="flex flex-wrap items-center gap-2">
+      <div class="tab-halaman !shadow-none ring-1 ring-slate-200/70">
+        {% for k in [10, 20, 30] %}
+          <button type="button" @click="n = {{ k }}" :aria-selected="n === {{ k }}">{{ k }} hari</button>
+        {% endfor %}
+      </div>
+      <button type="button" @click="unduhTerakhir(n)"
+              class="flex items-center gap-1.5 rounded-full px-3.5 py-2 text-[.84rem] font-medium text-slate-700 ring-1 ring-slate-200/70 hover:bg-slate-50">
+        <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>
+        Unduh CSV
+      </button>
+    </div>
+  {% endcall %}
+
+  <div class="overflow-x-auto">
+    <table class="tabel rapat">
+      <thead>
+        <tr>
+          <th>Tanggal</th><th>Status</th><th>Peluang tekanan</th><th class="n">ITP</th>
+          {% for k in T.kolom %}<th class="n">{{ k.name }}</th>{% endfor %}
+        </tr>
+      </thead>
+      <tbody>
+        {% for r in T.baris %}
+          <tr x-show="{{ loop.index }} <= n" class="{{ 'sorot' if loop.first else '' }}">
+            <td class="whitespace-nowrap {{ 'utama' if not loop.first else '' }}">{{ tanggal(r.date) }}</td>
+            <td>{{ ui.pil("Waspada", "merah") if r.alarm else ui.pil("Normal", "hijau") }}</td>
+            <td class="whitespace-nowrap tabular-nums">
+              {{ ui.batang(r.p, "merah" if r.alarm else "biru") }}<span class="ml-2 inline-block w-12">{{ angka(r.p * 100, 1) }}%</span></td>
+            <td class="n">
+              {% if r.stress %}{{ ui.pil(angka(r.itp, 2), "merah") }}{% else %}{{ angka(r.itp, 2) }}{% endif %}</td>
+            {% for k in T.kolom %}
+              {% set c = r.pasar[k.key] %}
+              <td class="n">
+                {% if c %}
+                  <div class="{{ 'italic text-slate-400' if c.isi else '' }}" {% if c.isi %}title="Pasar libur; penutupan hari bursa sebelumnya"{% endif %}>
+                    {{ angka(c.v, 2) }}</div>
+                  {% if c.ubah is not none and not c.isi %}
+                    {% set buruk = c.ubah * k.risk > 0 %}
+                    {% set u = c.ubah if k.unit == "%" else c.ubah * 100 %}
+                    <div class="text-[.72rem] {{ 'text-slate-400' if k.risk == 0 or c.ubah == 0 else ('text-red-600' if buruk else 'text-emerald-600') }}">
+                      {{ "+" if u > 0 else "" }}{{ angka(u, 2) }}{{ " poin" if k.unit == "%" else "%" }}</div>
+                  {% endif %}
+                {% else %}<span class="text-slate-300">-</span>{% endif %}
+              </td>
+            {% endfor %}
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <p class="mt-3 text-[.75rem] text-slate-400">
+    Ambang alarm {{ angka(T.cutoff * 100, 1) }}%. ITP berlabel merah = hari tekanan (di atas {{ angka(T.itp_threshold, 2) }}).
+  </p>
+</div>
+{% endif %}
 
 <div class="mt-4 grid grid-cols-1 gap-4 xl:grid-cols-5">
   <!-- ================= Sumber data ================= -->
@@ -131,6 +202,18 @@
 
 {% block scripts %}
 <script>
+// Unduh n hari bursa terakhir sebagai CSV (dibuat di browser dari data yang sudah ada di halaman)
+const DATA_TERAKHIR = {{ (terakhir or {}) | tojson }};
+function unduhTerakhir(n) {
+  const K = DATA_TERAKHIR.kolom, B = DATA_TERAKHIR.baris.slice(0, n).slice().reverse();
+  const kepala = ["tanggal", "status", "peluang_tekanan", "itp", "hari_tekanan", ...K.map(k => k.key)];
+  const isi = B.map(r => [r.date, r.alarm ? "Waspada" : "Normal", r.p.toFixed(4), r.itp.toFixed(4), r.stress ? 1 : 0,
+                          ...K.map(k => (r.pasar[k.key] ? r.pasar[k.key].v : ""))].join(","));
+  const blob = new Blob([[kepala.join(","), ...isi].join("\n") + "\n"], { type: "text/csv" });
+  const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(blob), download: `data_ews_${n}_hari.csv` });
+  document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(a.href);
+}
+
 function dataPage() {
   return {
     busy: false, result: null, error: "",

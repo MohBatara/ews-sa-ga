@@ -166,3 +166,44 @@ def get_market() -> list[dict]:
                     "min_1y": float(tail.min()), "max_1y": float(tail.max()),
                     "series": [[str(i.date()), float(v)] for i, v in tail.items()]})
     return out
+
+
+def get_data_terakhir(n: int = 30) -> dict:
+    """Tabel n hari bursa terakhir untuk halaman Pembaruan Data di lab: harga penutupan tiap indikator pasar,
+    perubahan dari hari bursa sebelumnya, Indeks Tekanan Pasar, peluang tekanan, dan status.
+
+    Tanggal mengikuti hari bursa IHSG (sama dengan deret EWS). Pasar global kadang libur pada hari bursa
+    Indonesia; nilainya lalu diisi dengan penutupan terakhir yang tersedia dan ditandai "isi" = True,
+    supaya tabel tidak tampak seolah ada data baru pada hari itu.
+    """
+    e = get_ews()
+    tgl = pd.to_datetime(e["series"]["dates"][-(n + 1):])          # satu hari ekstra untuk menghitung perubahan
+    kolom, nilai = [], {}
+    for key, name, unit, risk in MARKET:
+        f = RAW_DIR / f"{key}.csv"
+        if not f.exists():
+            continue
+        s = pd.read_csv(f, parse_dates=["date"], index_col="date")[key].dropna().sort_index()
+        ada = s.reindex(tgl)                                          # nilai asli pada tanggal itu (bisa kosong)
+        isi = s.reindex(tgl, method="ffill")                          # penutupan terakhir yang tersedia
+        kolom.append({"key": key, "name": name, "unit": unit, "risk": risk})
+        nilai[key] = (isi, ada.isna())
+
+    sr = e["series"]
+    i0 = len(sr["dates"]) - len(tgl)
+    baris = []
+    for i in range(1, len(tgl)):                                      # baris 0 hanya pembanding
+        r = {"date": str(tgl[i].date()), "p": sr["p"][i0 + i], "alarm": sr["p"][i0 + i] >= e["cutoff"],
+             "itp": sr["itp"][i0 + i], "stress": bool(sr["stress"][i0 + i]), "pasar": {}}
+        for k in kolom:
+            isi, kosong = nilai[k["key"]]
+            v, v0 = isi.iloc[i], isi.iloc[i - 1]
+            if pd.isna(v):
+                r["pasar"][k["key"]] = None
+                continue
+            ubah = (v - v0) if k["unit"] == "%" else (v / v0 - 1 if v0 else 0.0)
+            r["pasar"][k["key"]] = {"v": float(v), "ubah": None if pd.isna(v0) else float(ubah),
+                                    "isi": bool(kosong.iloc[i])}
+        baris.append(r)
+    baris.reverse()                                                   # terbaru di atas
+    return {"kolom": kolom, "baris": baris, "cutoff": e["cutoff"], "itp_threshold": e["itp_threshold"]}

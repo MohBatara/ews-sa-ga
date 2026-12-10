@@ -40,7 +40,7 @@ from starlette.middleware.sessions import SessionMiddleware
 
 from app import auth
 from app.core import APP_DIR, RESULTS_DIR, evaluate_solution, get_best_solution, get_data, records
-from app.ews_service import FEATURE_LABELS, get_ews, get_market
+from app.ews_service import FEATURE_LABELS, get_data_terakhir, get_ews, get_market
 from app.statistik import analisis_lanjut, baca_stabilitas, evaluasi_peringatan, uji_tambahan
 import update_data
 from ga import DEFAULT_PARAMS as GA_DEFAULTS, run_ga
@@ -227,7 +227,8 @@ def pembaruan_data(request: Request, user: str = Depends(page_user)):
     nxt = SCHEDULE["next"]
     hari = ["Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu", "Minggu"]
     label = f"{hari[nxt.weekday()]}, {nxt:%d-%m-%Y} pukul {nxt:%H.%M} WIB" if nxt else None
-    return render(request, "data.html", st=update_data.status(), auto=AUTO_UPDATE, next_run=label)
+    return render(request, "data.html", st=update_data.status(), auto=AUTO_UPDATE, next_run=label,
+                  terakhir=get_data_terakhir(30))
 
 
 @app.post("/api/update")
