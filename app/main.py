@@ -20,6 +20,7 @@ lalu buka http://127.0.0.1:8000
 """
 
 import asyncio
+import json
 import math
 import os
 import threading
@@ -172,13 +173,31 @@ def safe_next(path: str | None) -> str:
     return path if path and path.startswith("/") and not path.startswith("//") else "/pantau"
 
 
+def waktu_pembaruan() -> str:
+    """Tanggal dan jam pembaruan data terakhir untuk kepala halaman lab, misalnya "10 Des 2026, 17.05 WIB".
+    Diambil dari riwayat pembaruan (data/update_log.json); bila belum ada, dari waktu ubah dataset.csv."""
+    bulan = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"]
+    try:
+        log = json.loads(update_data.LOG_FILE.read_text()) if update_data.LOG_FILE.exists() else []
+        t = datetime.strptime(log[0]["waktu"], "%Y-%m-%d %H:%M") if log else None
+    except (ValueError, KeyError, json.JSONDecodeError):
+        t = None
+    if t is None:
+        ds = update_data.PROJECT_DIR / "data" / "processed" / "dataset.csv"
+        if not ds.exists():
+            return "-"
+        t = datetime.fromtimestamp(ds.stat().st_mtime)
+    return f"{t.day} {bulan[t.month - 1]} {t.year}, {t:%H.%M} WIB"
+
+
 def render(request: Request, template: str, **context) -> HTMLResponse:
     """Kirim menu, pengguna, status EWS terkini, dan data halaman ke template."""
     latest = get_ews()["latest"]
     age = (date.today() - date.fromisoformat(latest["date"])).days     # umur data dalam hari kalender
     return templates.TemplateResponse(request, template, {
         "menu": LAB_MENU, "public_nav": PUBLIC_NAV, "path": request.url.path,
-        "user": request.session.get("user"), "status": latest, "data_age": age, **context})
+        "user": request.session.get("user"), "status": latest, "data_age": age,
+        "waktu_update": waktu_pembaruan(), **context})
 
 
 @app.get("/masuk", response_class=HTMLResponse)

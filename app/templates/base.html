@@ -216,23 +216,13 @@
       {% endfor %}
     </nav>
 
-    <!-- Status EWS, tombol bulat, dan akun -->
+    <!-- Waktu pembaruan data terakhir dan akun -->
     <div class="flex shrink-0 items-center gap-2">
-      <a href="/pantau" title="Status EWS hari ini"
-         class="hidden items-center gap-2 rounded-full px-3 py-2 text-[.8rem] font-medium xl:flex
-                {{ 'bg-red-50 text-red-700' if status.alarm else 'bg-sky-50 text-sky-800' }}">
-        <span class="relative flex h-2 w-2">
-          {% if status.alarm %}<span class="absolute inline-flex h-full w-full animate-ping rounded-full bg-red-400 opacity-75"></span>{% endif %}
-          <span class="relative inline-flex h-2 w-2 rounded-full {{ 'bg-red-500' if status.alarm else 'bg-sky-600' }}"></span>
-        </span>
-        {{ "Waspada" if status.alarm else "Normal" }} {{ "%.0f"|format(status.p * 100) }}%
-      </a>
-      <a href="/panduan" title="Panduan" aria-label="Panduan"
-         class="hidden h-9 w-9 items-center justify-center rounded-full bg-slate-100 text-slate-600 hover:bg-slate-200 md:flex">{{ icon("tanya", "h-[18px] w-[18px]") }}</a>
-      <a href="/data" title="Pembaruan data" aria-label="Pembaruan data"
-         class="relative hidden h-9 w-9 items-center justify-center rounded-full bg-slate-100 text-slate-600 hover:bg-slate-200 md:flex">
-        {{ icon("refresh", "h-[18px] w-[18px]") }}
-        {% if data_age > 4 %}<span class="absolute right-2 top-2 h-2 w-2 rounded-full bg-amber-500 ring-2 ring-slate-100"></span>{% endif %}
+      <a href="/data" title="Pembaruan data terakhir{% if data_age > 4 %}: data pasar tertinggal {{ data_age }} hari{% endif %}"
+         class="hidden items-center gap-2 rounded-full px-3.5 py-2 text-[.8rem] font-medium md:flex
+                {{ 'bg-amber-50 text-amber-800' if data_age > 4 else 'bg-slate-100 text-slate-700 hover:bg-slate-200' }}">
+        {{ icon("jam", "h-4 w-4") }}
+        <span><span class="hidden text-slate-500 xl:inline">Diperbarui </span>{{ waktu_update }}</span>
       </a>
       <div class="relative" x-data="{ buka: false }" @click.outside="buka = false" @keydown.escape.window="buka = false">
         <button type="button" @click="buka = !buka" class="flex items-center gap-1 rounded-full p-0.5 pr-1 hover:bg-slate-100" aria-label="Menu akun">
