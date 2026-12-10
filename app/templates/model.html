@@ -166,6 +166,69 @@
     <p class="text-[.78rem] text-slate-500">Skor Brier {{ persen(ev.brier_skill, 0) }} lebih baik daripada tebakan rata-rata ({{ angka(ev.brier_ref, 3) }}).</p>
   </div>
 
+  <!-- Ambang alarm: geser bobot theta, lihat matriks kebingungan di data uji -->
+  <div class="card p-5 xl:col-span-12" x-data="kartuTheta()" x-effect="geserGaris(th)">
+    {% call ui.judul("Ambang alarm dan matriks kebingungan", "sliders", "biru",
+                     "Geser bobot θ: ambang dipilih ulang di data latih, lalu dinilai di " ~ angka(ev.n_uji, 0) ~ " hari uji",
+                     bantu="Ambang meminimumkan θ × proporsi tekanan terlewat + (1 − θ) × proporsi alarm palsu di data latih (Alessi dan Detken, 2011). θ = 0,5 adalah model yang dipakai sekarang. Kegunaan = min(θ, 1 − θ) dikurangi kerugian: positif berarti model lebih baik daripada mengabaikannya. Tenggang episode paling lama 10 hari, sesuai jendela prakiraan.") %}
+      <span class="pil" :class="th === 0.5 ? 'p-hijau' : 'p-abu'" x-text="th === 0.5 ? 'model sekarang' : 'simulasi'"></span>
+    {% endcall %}
+
+    <div class="grid grid-cols-1 gap-6 xl:grid-cols-12">
+      <div class="xl:col-span-5">
+        <!-- Penggeser theta -->
+        <div class="rounded-2xl bg-[#f7f7f8] p-4">
+          <div class="flex items-baseline justify-between">
+            <span class="text-[.84rem] font-medium text-slate-700">Bobot &theta;</span>
+            <span class="text-[1.5rem] font-semibold tabular-nums text-slate-900" x-text="fmt(th, 2)"></span>
+          </div>
+          <input type="range" min="0.1" max="0.9" step="0.05" x-model.number="th" class="geser-theta mt-2 w-full"
+                 aria-label="Bobot theta pada fungsi kerugian ambang alarm">
+          <div class="mt-1 flex justify-between gap-4 text-[.72rem] leading-tight text-slate-500">
+            <span>Hindari alarm palsu</span>
+            <button type="button" @click="th = 0.5" class="font-medium text-[#1f8a55] hover:underline">kembali ke 0,5</button>
+            <span class="text-right">Jangan lewatkan tekanan</span>
+          </div>
+        </div>
+
+        <!-- Matriks kebingungan: baris = kenyataan, kolom = status EWS -->
+        <div class="mt-4 grid grid-cols-[auto_1fr_1fr] gap-2 text-center">
+          <div></div>
+          <div class="pb-1 text-[.74rem] font-medium text-slate-500">EWS: Waspada</div>
+          <div class="pb-1 text-[.74rem] font-medium text-slate-500">EWS: Normal</div>
+
+          <div class="flex items-center pr-2 text-right text-[.74rem] font-medium leading-tight text-slate-500">Ada tekanan<br>dalam 10 hari</div>
+          <div class="matriks w-hijau"><span x-text="r.tp.toLocaleString('id-ID')"></span><small>tertangkap</small></div>
+          <div class="matriks w-merah"><span x-text="r.fn.toLocaleString('id-ID')"></span><small>terlewat</small></div>
+
+          <div class="flex items-center pr-2 text-right text-[.74rem] font-medium leading-tight text-slate-500">Tidak ada<br>tekanan</div>
+          <div class="matriks w-kuning"><span x-text="r.fp.toLocaleString('id-ID')"></span><small>alarm palsu</small></div>
+          <div class="matriks bg-[#f1f1f2] text-slate-700"><span x-text="r.tn.toLocaleString('id-ID')"></span><small>benar tenang</small></div>
+        </div>
+        <p class="mt-2 text-[.75rem] text-slate-400">Satuan: hari bursa uji. Hijau dan abu-abu = benar, merah dan kuning = salah.</p>
+      </div>
+
+      <div class="xl:col-span-7">
+        <div class="grid grid-cols-2 gap-3 sm:grid-cols-3">
+          <template x-for="[lab, nilai, ket] in [
+              ['Ambang alarm', pct(r.ambang, 1), 'peluang minimum untuk Waspada'],
+              ['Sensitivitas', pct(r.sensitivitas, 0), 'tekanan yang tertangkap'],
+              ['Presisi', pct(r.presisi, 0), 'alarm yang tepat'],
+              ['Hari Waspada', pct(r.porsi_alarm, 0), 'dari semua hari uji'],
+              ['Episode didahului alarm', r.episode + ' / {{ ev.episode|length }}', 'median tenggang ' + fmt(r.median_tenggang, 0) + ' hari'],
+              ['Kegunaan', fmt(r.kegunaan, 3), r.kegunaan > 0 ? 'lebih baik dari tanpa model' : 'tidak lebih baik dari tanpa model']]" :key="lab">
+            <div class="petak">
+              <div class="petak-label" x-text="lab"></div>
+              <div class="petak-angka" :class="lab === 'Kegunaan' && r.kegunaan <= 0 ? 'text-red-700' : ''" x-text="nilai"></div>
+              <div class="text-[.72rem] text-slate-500" x-text="ket"></div>
+            </div>
+          </template>
+        </div>
+        <div id="chartTheta" class="mt-3" style="height: 230px"></div>
+      </div>
+    </div>
+  </div>
+
   <div class="card p-5 xl:col-span-7">
     {% call ui.judul("Episode tekanan di data uji", "bendera", "ungu", "Berapa hari bursa sebelum episode alarm pertama menyala") %}
       <div class="flex gap-1.5">{{ ui.pil("&ge; 5 hari", "hijau") }}{{ ui.pil("2 sampai 4", "biru") }}{{ ui.pil("1 hari", "kuning") }}</div>
@@ -399,6 +462,38 @@ const persenSumbu = v => Math.round(v * 100) + "%";
       { type: "line", data: [[0, 0], [0.8, 0.8]], symbol: "none", silent: true, color: "#b4b4bb", lineStyle: { type: [4, 4], width: 1.2 } },
       { type: "line", data: K.map(k => [k.rata_p, k.frekuensi]), color: "#2563eb", symbol: "circle", symbolSize: 11,
         lineStyle: { width: 2.5 }, areaStyle: null },
+    ],
+  });
+})();
+
+// Kartu ambang alarm: data kepekaan theta dari app/statistik.py (evaluasi_peringatan, bagian "theta")
+const THETA = {{ ev.theta | tojson }};
+function kartuTheta() {
+  return {
+    th: 0.5,
+    get r() { return THETA.reduce((a, b) => (Math.abs(b.theta - this.th) < Math.abs(a.theta - this.th) ? b : a)); },
+    geserGaris(th) {
+      if (window.grafikTheta) grafikTheta.setOption({ series: [{ markLine: { data: [{ xAxis: th }] } }] });
+    },
+  };
+}
+(function () {
+  window.grafikTheta = echarts.init(document.getElementById("chartTheta"));
+  const garis = (nama, kunci, warna) => ({ name: nama, type: "line", color: warna, symbol: "circle", symbolSize: 5, step: false,
+                                          smooth: false, data: THETA.map(t => [t.theta, t[kunci]]), lineStyle: { width: 2.2 } });
+  grafikTheta.setOption({
+    tooltip: { trigger: "axis", valueFormatter: v => pct(v, 0) },
+    legend: {},
+    grid: { left: 42, right: 16, top: 32, bottom: 36 },
+    xAxis: { type: "value", min: 0.1, max: 0.9, interval: 0.1, name: "bobot \u03b8", nameLocation: "middle", nameGap: 24,
+             axisLabel: { formatter: v => fmt(v, 1) } },
+    yAxis: { type: "value", min: 0, max: 1, interval: 0.25, axisLabel: { formatter: persenSumbu } },
+    series: [
+      { ...garis("Sensitivitas", "sensitivitas", "#2563eb"),
+        markLine: { silent: true, symbol: "none", data: [{ xAxis: 0.5 }], label: { show: false },
+                    lineStyle: { color: "#18181b", type: [4, 4], width: 1.2 } } },
+      garis("Spesifisitas", "spesifisitas", "#1f8a55"),
+      garis("Presisi", "presisi", "#7c3aed"),
     ],
   });
 })();

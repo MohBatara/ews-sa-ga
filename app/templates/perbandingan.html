@@ -84,41 +84,48 @@
 
   <div class="card p-5 xl:col-span-7">
     {{ ui.judul("Uji statistik dan ukuran efek", "scale", "ungu", "p menjawab apakah berbeda, A12 menjawab seberapa besar",
-                bantu="A12 = peluang satu run SA bernilai lebih besar daripada satu run GA. 0,5 berarti setara.") }}
+                bantu="Tiga uji dijalankan sekaligus, jadi p dikoreksi Holm: p terkecil dikali 3, berikutnya dikali 2, terbesar dikali 1, lalu dibuat tidak menurun. Kesimpulan berbeda nyata memakai p Holm. A12 = peluang satu run SA bernilai lebih besar daripada satu run GA; 0,5 berarti setara.") }}
     <div class="space-y-3">
       {% for col, judul, kunci, ikon, warna in [("bic", "Kualitas solusi", "bic", "target", "hijau"), ("eval_to_best", "Efisiensi pencarian", "eval", "jam", "ungu")] %}
-        {% set pv = data.tests[col] %}{% set e = L.efek[kunci] %}
-        <div class="flex items-center gap-4 rounded-2xl bg-[#f7f7f8] p-4">
+        {% set pv = data.tests[col] %}{% set e = L.efek[kunci] %}{% set ph = data.holm.get(col, pv) %}
+        <div class="flex flex-wrap items-center gap-4 rounded-2xl bg-[#f7f7f8] p-4">
           <span class="kpi-ikon w-{{ warna }}">{{ ui.icon(ikon, "h-[18px] w-[18px]") }}</span>
           <div class="min-w-0 flex-1">
             <div class="flex flex-wrap items-center gap-2">
               <span class="text-[.9rem] font-semibold text-slate-900">{{ judul }}</span>
-              {{ ui.pil("berbeda nyata" if pv < 0.05 else "tidak berbeda nyata", "kuning" if pv < 0.05 else "abu") }}
+              {{ ui.pil("berbeda nyata" if ph < 0.05 else "tidak berbeda nyata", "kuning" if ph < 0.05 else "abu") }}
             </div>
             <div class="mt-0.5 text-[.8rem] text-slate-500">
               {% if kunci == "eval" %}Pada {{ angka(e.a12 * 100, 1) }}% pasangan run, SA butuh evaluasi lebih banyak.
               {% else %}BIC akhir praktis setara; sebagian besar run berakhir di BIC*.{% endif %}
             </div>
           </div>
-          <div class="grid shrink-0 grid-cols-2 gap-5 text-right">
+          <div class="grid w-full shrink-0 grid-cols-3 gap-5 text-right sm:w-auto">
             <div><div class="text-[.72rem] text-slate-500">Mann-Whitney p</div>
-                 <div class="text-[1.05rem] font-semibold tabular-nums text-slate-900">{{ ("%.1e"|format(pv)).replace(".", ",") if pv < 0.001 else angka(pv, 3) }}</div></div>
+                 <div class="text-[1.05rem] tabular-nums text-slate-500">{{ ("%.1e"|format(pv)).replace(".", ",") if pv < 0.001 else angka(pv, 3) }}</div></div>
+            <div><div class="text-[.72rem] text-slate-500">p Holm</div>
+                 <div class="text-[1.05rem] font-semibold tabular-nums text-slate-900">{{ ("%.1e"|format(ph)).replace(".", ",") if ph < 0.001 else angka(ph, 3) }}</div></div>
             <div><div class="text-[.72rem] text-slate-500">A12, {{ e.besar }}</div>
                  <div class="text-[1.05rem] font-semibold tabular-nums text-slate-900">{{ angka(e.a12, 3) }}</div></div>
           </div>
         </div>
       {% endfor %}
-      <div class="flex items-center gap-4 rounded-2xl bg-[#f7f7f8] p-4">
+      <div class="flex flex-wrap items-center gap-4 rounded-2xl bg-[#f7f7f8] p-4">
         <span class="kpi-ikon w-biru">{{ ui.icon("perisai", "h-[18px] w-[18px]") }}</span>
         <div class="min-w-0 flex-1">
           <div class="flex flex-wrap items-center gap-2">
             <span class="text-[.9rem] font-semibold text-slate-900">Tingkat keberhasilan</span>
-            {{ ui.pil("berbeda nyata" if L.berhasil.fisher_p < 0.05 else "tidak berbeda nyata", "kuning" if L.berhasil.fisher_p < 0.05 else "abu") }}
+            {% set phb = data.holm.get("berhasil", L.berhasil.fisher_p) %}
+            {{ ui.pil("berbeda nyata" if phb < 0.05 else "tidak berbeda nyata", "kuning" if phb < 0.05 else "abu") }}
           </div>
           <div class="mt-0.5 text-[.8rem] text-slate-500">{{ L.berhasil.SA.k }} dari {{ L.berhasil.SA.n }} run SA dan {{ L.berhasil.GA.k }} dari {{ L.berhasil.GA.n }} run GA mencapai BIC*.</div>
         </div>
-        <div class="shrink-0 text-right"><div class="text-[.72rem] text-slate-500">Fisher p</div>
-             <div class="text-[1.05rem] font-semibold tabular-nums text-slate-900">{{ angka(L.berhasil.fisher_p, 3) }}</div></div>
+        <div class="grid w-full shrink-0 grid-cols-2 gap-5 text-right sm:w-auto">
+          <div><div class="text-[.72rem] text-slate-500">Fisher p</div>
+               <div class="text-[1.05rem] tabular-nums text-slate-500">{{ angka(L.berhasil.fisher_p, 3) }}</div></div>
+          <div><div class="text-[.72rem] text-slate-500">p Holm</div>
+               <div class="text-[1.05rem] font-semibold tabular-nums text-slate-900">{{ angka(phb, 3) }}</div></div>
+        </div>
       </div>
     </div>
     <div class="mt-4 flex gap-3 rounded-2xl bg-sky-50 p-4 text-[.86rem] leading-snug text-sky-950">

@@ -41,7 +41,7 @@ from starlette.middleware.sessions import SessionMiddleware
 from app import auth
 from app.core import APP_DIR, RESULTS_DIR, evaluate_solution, get_best_solution, get_data, records
 from app.ews_service import FEATURE_LABELS, get_data_terakhir, get_ews, get_market
-from app.statistik import analisis_lanjut, baca_stabilitas, evaluasi_peringatan, uji_tambahan
+from app.statistik import analisis_lanjut, baca_stabilitas, evaluasi_peringatan, koreksi_holm, uji_tambahan
 import update_data
 from ga import DEFAULT_PARAMS as GA_DEFAULTS, run_ga
 from sa import DEFAULT_PARAMS as SA_DEFAULTS, run_sa
@@ -430,7 +430,12 @@ def get_comparison() -> dict | None:
     # frekuensi variabel terpilih, dan keragaman solusi (lihat app/statistik.py)
     lanjut = analisis_lanjut(runs, get_data()["names"], label_pendek)
 
-    return {"summary": records(summary), "tests": tests, "curves": curves, "lanjut": lanjut,
+    # Tiga uji dijalankan sekaligus (BIC, evaluasi sampai terbaik, tingkat keberhasilan), jadi p dikoreksi Holm
+    # agar peluang "menemukan" perbedaan secara kebetulan tetap paling banyak 5% untuk ketiganya bersama.
+    holm = koreksi_holm({"bic": tests.get("bic"), "eval_to_best": tests.get("eval_to_best"),
+                         "berhasil": lanjut["berhasil"]["fisher_p"]})
+
+    return {"summary": records(summary), "tests": tests, "holm": holm, "curves": curves, "lanjut": lanjut,
             "bic_star": float(runs["bic"].min()),
             "box_eval": {a: box_stats(g["eval_to_best"]) for a, g in runs.groupby("algo")},
             "box_bic": {a: box_stats(g["bic"]) for a, g in runs.groupby("algo")}}

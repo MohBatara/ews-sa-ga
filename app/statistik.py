@@ -244,7 +244,33 @@ def evaluasi_peringatan(d: dict, terpilih: np.ndarray, horizon: int = 10) -> dic
                  for g in sorted(kel.unique())]
     brier = float(np.mean((s_te - yte) ** 2)); brier_ref = float(np.mean((ytr.mean() - yte) ** 2))
 
+    # Kepekaan terhadap bobot theta pada fungsi kerugian ambang (Alessi & Detken 2011):
+    #   L(theta) = theta x proporsi tekanan terlewat + (1 - theta) x proporsi alarm palsu.
+    # Untuk tiap theta, ambang dipilih ulang di DATA LATIH (seperti model aslinya), lalu dinilai di data uji.
+    # Kegunaan = min(theta, 1 - theta) - L: berapa kerugian yang dihemat dibanding mengabaikan model.
+    s_tr_t, s_te_t = skor["terpilih"]
+    i_awal = [tgl.get_loc(pd.Timestamp(e["awal"])) for e in episode]
+    theta = []
+    for th in np.round(np.arange(0.10, 0.901, 0.05), 2):
+        c = float(choose_cutoff(ytr, s_tr_t, mu=float(th)))
+        alarm_t = s_te_t >= c
+        tp = int(np.sum(alarm_t & (yte == 1))); fn = int(np.sum(~alarm_t & (yte == 1)))
+        fp = int(np.sum(alarm_t & (yte == 0))); tn = int(np.sum(~alarm_t & (yte == 0)))
+        rugi = th * fn / max(tp + fn, 1) + (1 - th) * fp / max(fp + tn, 1)
+        tenggang = []
+        for i in i_awal:
+            jendela = p_all["terpilih"].iloc[max(0, i - horizon):i].to_numpy()
+            kena = np.flatnonzero(jendela >= c)
+            if len(kena):
+                tenggang.append(int(len(jendela) - kena[0]))
+        theta.append({"theta": float(th), "ambang": c, "tp": tp, "fn": fn, "fp": fp, "tn": tn,
+                      "sensitivitas": tp / max(tp + fn, 1), "spesifisitas": tn / max(fp + tn, 1),
+                      "presisi": tp / max(tp + fp, 1), "porsi_alarm": float(alarm_t.mean()),
+                      "kerugian": float(rugi), "kegunaan": float(min(th, 1 - th) - rugi),
+                      "episode": len(tenggang), "median_tenggang": float(np.median(tenggang)) if tenggang else 0.0})
+
     return {"rasio_uji": float(yte.mean()), "n_uji": int(len(yte)), "semua": semua, "hari_tenang": hari_tenang,
+            "theta": theta, "ambang_terpilih": ambang["terpilih"],
             "episode": episode, "ringkas_episode": {n: ringkas_ep(n) for n in ("terpilih", "itp")},
             "alarm": {"porsi_hari": float(al.mean()), "periode": len(periode), "diikuti": int(sum(tepat)),
                       "tidak_diikuti": int(len(tepat) - sum(tepat)),
@@ -390,3 +416,14 @@ def baca_stabilitas(results_dir, label) -> dict | None:
 def json_aman(df: pd.DataFrame) -> list[dict]:
     import json
     return json.loads(df.to_json(orient="records"))
+
+
+def koreksi_holm(p: dict) -> dict:
+    """Koreksi Holm-Bonferroni untuk beberapa uji sekaligus. p: {nama: p-value}. Hasil: {nama: p terkoreksi}.
+    Urutkan p dari kecil ke besar; p ke-i (mulai 0) dikali (m - i), lalu dibuat tidak turun dan dibatasi 1."""
+    item = sorted((v, k) for k, v in p.items() if v is not None and not np.isnan(v))
+    m, hasil, batas = len(item), {}, 0.0
+    for i, (v, k) in enumerate(item):
+        batas = max(batas, min(1.0, (m - i) * v))
+        hasil[k] = float(batas)
+    return hasil
