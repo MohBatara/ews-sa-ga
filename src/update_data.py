@@ -412,6 +412,7 @@ def main() -> int:
     ap.add_argument("--usdidr", help="berkas CSV USD/IDR dari Investing.com")
     ap.add_argument("--no-api", action="store_true", help="jangan ambil data dari FRED/Frankfurter/Yahoo")
     ap.add_argument("--cek-ihsg", action="store_true", help="uji API IHSG saja, tanpa menyimpan")
+    ap.add_argument("--tanpa-berita", action="store_true", help="jangan perbarui arsip berita GDELT sesudahnya")
     args = ap.parse_args()
     if args.cek_ihsg:
         return cek_ihsg()
@@ -425,6 +426,9 @@ def main() -> int:
           + ("" if e["dibangun_ulang"] else f"  (GAGAL dibangun ulang: {e['galat']})"))
     if e["dataset_sesudah"] == e["dataset_sebelum"]:
         print("Catatan: dataset mengikuti kalender IHSG. Bila IHSG belum diperbarui, tidak ada hari baru.")
+    if not args.tanpa_berita:
+        import berita                                  # src/berita.py: arsip berita periode merah (GDELT)
+        berita.perbarui_aman()
     return 0
 
 

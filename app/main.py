@@ -43,6 +43,8 @@ from app import auth
 from app.core import APP_DIR, RESULTS_DIR, evaluate_solution, get_best_solution, get_data, records
 from app.ews_service import FEATURE_LABELS, get_data_terakhir, get_ews, get_market
 from app.statistik import analisis_lanjut, baca_stabilitas, evaluasi_peringatan, koreksi_holm, uji_tambahan
+from app.catatan import get_catatan_merah, seri_mentah
+import berita
 import update_data
 from ga import DEFAULT_PARAMS as GA_DEFAULTS, run_ga
 from sa import DEFAULT_PARAMS as SA_DEFAULTS, run_sa
@@ -70,15 +72,18 @@ def next_run(now: datetime) -> datetime:
 
 def clear_caches() -> None:
     """Kosongkan cache agar semua halaman membaca dataset yang baru."""
-    for f in (get_data, get_best_solution, get_ews, get_market):
+    for f in (get_data, get_best_solution, get_ews, get_market, seri_mentah):
         f.cache_clear()
 
 
 def do_update(use_api: bool, files: dict | None, source: str) -> dict:
-    """Jalankan pembaruan (satu per satu, tidak bersamaan dengan run SA/GA), lalu kosongkan cache."""
+    """Jalankan pembaruan (satu per satu, tidak bersamaan dengan run SA/GA), lalu kosongkan cache.
+    Sesudahnya arsip berita GDELT diperbarui di latar belakang, karena GDELT bisa lambat (jeda antarpermintaan
+    dan coba ulang saat ditolak); halaman tidak perlu menunggu, dan kegagalannya tidak memengaruhi data."""
     with UPDATE_LOCK, RUN_LOCK:
         entry = update_data.run_update(use_api=use_api, files=files, source=source)
         clear_caches()
+    threading.Thread(target=berita.perbarui_aman, daemon=True).start()
     return entry
 
 
@@ -229,7 +234,7 @@ def keluar(request: Request):
 # ======================================================================
 @app.get("/", response_class=HTMLResponse)
 def ringkasan(request: Request):
-    return render(request, "index.html", ews=get_ews(), market=get_market())
+    return render(request, "index.html", ews=get_ews(), market=get_market(), catatan=get_catatan_merah())
 
 
 @app.get("/sinyal", response_class=HTMLResponse)

@@ -174,6 +174,7 @@
         <span class="flex items-center gap-2"><span class="h-0.5 w-5 rounded bg-sky-600"></span>Peluang, status Normal</span>
         <span class="flex items-center gap-2"><span class="h-0.5 w-5 rounded bg-red-600"></span>Peluang, status Waspada</span>
         <span class="flex items-center gap-2"><span class="h-3.5 w-3.5 rounded-sm bg-red-100 ring-1 ring-red-200"></span>Hari tekanan terjadi</span>
+        {% if catatan.penanda %}<a href="#saat-merah" class="flex items-center gap-2 hover:text-slate-900"><svg class="h-3.5 w-3.5" viewBox="0 0 14 14"><path d="M7 1 13 7 7 13 1 7Z" fill="#f97316"/></svg>Peristiwa tercatat</a>{% endif %}
       </div>
       <div id="trend" class="mt-2 h-[260px] sm:h-[300px]"></div>
       <div class="mt-1 flex flex-wrap items-center justify-between gap-2 text-sm">
@@ -226,6 +227,153 @@
         <div id="spark-{{ m.key }}" style="height: 44px" class="mt-2"></div>
       </a>
     {% endfor %}
+  </div>
+</section>
+
+<!-- ================= Saat status merah: konteks dunia nyata ================= -->
+{# Data dari app/catatan.py: periode merah terakhir + angka pasarnya, arsip berita GDELT (data/berita.json),
+   dan catatan peristiwa yang dikurasi (data/peristiwa.csv). Berita = konteks, bukan bukti penyebab. #}
+{% set T = catatan.terakhir %}
+{% macro tautan_luar(url, teks, kelas="") -%}
+<a href="{{ url }}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 font-medium text-sky-700 hover:underline {{ kelas }}">{{ teks }}<svg class="h-3.5 w-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg></a>
+{%- endmacro %}
+{% macro rentang(a, b) -%}{{ tanggal(a) }}{% if b != a %} sampai {{ tanggal(b) }}{% endif %}{%- endmacro %}
+
+<section id="saat-merah" class="scroll-mt-20 border-t border-slate-100 py-14">
+  <div class="eyebrow">Catatan dunia nyata</div>
+  <h2 class="mt-2 text-3xl font-bold tracking-tight text-slate-900 lg:text-4xl">Apa yang Terjadi Saat Status <span class="text-red-600">Merah</span>?</h2>
+  <p class="mt-3 max-w-3xl text-[15px] leading-relaxed text-slate-600">
+    Model hanya membaca angka pasar. Di bagian ini setiap periode Waspada disandingkan dengan peristiwa yang diberitakan
+    media pada waktu yang sama, supaya Anda bisa menilai sendiri apakah sinyalnya masuk akal.
+    Berita di sini adalah konteks, bukan bukti penyebab.
+  </p>
+
+  <div class="mt-8 grid grid-cols-1 gap-6 xl:grid-cols-5">
+    {% if T %}
+    <!-- Periode merah terakhir -->
+    <div class="card min-w-0 p-6 xl:col-span-2">
+      <div class="flex flex-wrap items-start justify-between gap-3">
+        <div class="min-w-0">
+          <h3 class="text-lg font-semibold text-slate-900">Periode merah terakhir</h3>
+          <p class="mt-0.5 text-sm text-slate-600">{{ rentang(T.mulai, T.akhir) }}</p>
+        </div>
+        {% if T.berlangsung %}
+          <span class="inline-flex items-center gap-1.5 rounded-full bg-red-50 px-3 py-1 text-sm font-medium text-red-700 ring-1 ring-red-100"><span class="h-2 w-2 animate-pulse rounded-full bg-red-500"></span>Masih berlangsung</span>
+        {% elif T.bisa_berlanjut %}
+          <span class="inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-3 py-1 text-sm font-medium text-amber-800 ring-1 ring-amber-100"><span class="h-2 w-2 rounded-full bg-amber-500"></span>Baru reda</span>
+        {% else %}
+          <span class="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1 text-sm font-medium text-emerald-700 ring-1 ring-emerald-100"><span class="h-2 w-2 rounded-full bg-emerald-500"></span>Sudah selesai</span>
+        {% endif %}
+      </div>
+
+      <div class="mt-5 grid grid-cols-2 gap-3">
+        <div class="rounded-xl bg-red-50/70 p-3.5 ring-1 ring-red-100">
+          <div class="text-xs font-medium text-red-800/80">Hari berstatus Waspada</div>
+          <div class="mt-1 text-2xl font-semibold text-red-700">{{ T.hari }}</div>
+        </div>
+        <div class="rounded-xl bg-red-50/70 p-3.5 ring-1 ring-red-100">
+          <div class="text-xs font-medium text-red-800/80">Puncak peluang tekanan</div>
+          <div class="mt-1 text-2xl font-semibold text-red-700">{{ angka(T.puncak * 100, 0) }}%</div>
+        </div>
+      </div>
+
+      {% if T.pasar %}
+      <div class="mt-5 text-sm font-medium text-slate-700">Pergerakan pasar selama periode ini</div>
+      <ul class="mt-2 divide-y divide-slate-100">
+        {% for m in T.pasar %}
+          {% set rp = "Rp" if m.key == "usdidr" else "" %}
+          <li class="flex items-center justify-between gap-3 py-2.5">
+            <div class="min-w-0">
+              <div class="text-sm text-slate-700">{{ m.nama }}</div>
+              <div class="text-xs text-slate-500">dari {{ rp }}{{ angka(m.awal, 0 if m.awal > 1000 else 2)|trim }} ke {{ rp }}{{ angka(m.akhir, 0 if m.akhir > 1000 else 2)|trim }}</div>
+            </div>
+            <span class="shrink-0 rounded-lg px-2.5 py-1 text-sm font-semibold {{ 'bg-red-50 text-red-700' if m.buruk else 'bg-emerald-50 text-emerald-700' }}">
+              {{ "+" if m.ubah > 0 else "" }}{{ angka(m.ubah * 100, 1)|trim }}%
+            </span>
+          </li>
+        {% endfor %}
+      </ul>
+      <p class="mt-1 text-xs leading-relaxed text-slate-500">
+        Dihitung dari penutupan sebelum periode dimulai sampai hari merah terakhir.
+        {% if not T.berlangsung %}Status kembali Normal pada {{ T.hari_normal }} hari bursa terakhir.{% endif %}
+      </p>
+      {% endif %}
+
+
+      <div class="mt-6 border-t border-slate-100 pt-5">
+        <div class="flex items-baseline justify-between gap-3">
+          <h4 class="font-semibold text-slate-900">Berita pada periode ini</h4>
+          {% if T.berita and T.berita.artikel %}<span class="text-xs text-slate-500">{{ T.berita.artikel|length }} judul</span>{% endif %}
+        </div>
+        {% if T.berita and T.berita.artikel %}
+          <ul class="mt-3 space-y-3">
+            {% for a in T.berita.artikel[:6] %}
+              {% set t = a.tanggal %}
+              <li class="min-w-0">
+                <a href="{{ a.url }}" target="_blank" rel="noopener noreferrer"
+                   class="block break-words text-sm font-medium leading-snug text-slate-800 hover:text-sky-700 hover:underline">{{ a.judul }}</a>
+                <div class="mt-0.5 text-xs text-slate-500">{{ a.domain }}, {{ tanggal(t[:4] ~ "-" ~ t[4:6] ~ "-" ~ t[6:8]) if t|length == 8 else t }}{% if a.bahasa and a.bahasa != "Indonesian" %}, bahasa Inggris{% endif %}</div>
+              </li>
+            {% endfor %}
+          </ul>
+          <p class="mt-4 text-xs leading-relaxed text-slate-500">
+            Dikumpulkan otomatis dari indeks berita GDELT ({{ T.berita.diambil }}), disaring ke media nasional yang judulnya menyebut pasar.
+            Yang disimpan hanya judul dan tautan; isi berita ada di situs medianya.
+          </p>
+        {% else %}
+          <p class="mt-3 rounded-xl border border-dashed border-slate-200 p-4 text-sm leading-relaxed text-slate-500">
+            Belum ada arsip berita untuk periode ini. Arsip diisi otomatis dari GDELT setiap kali data diperbarui,
+            dan hanya menjangkau berita sekitar 3 bulan terakhir.
+          </p>
+        {% endif %}
+      </div>
+    </div>
+    {% endif %}
+
+    <!-- Linimasa peristiwa per periode merah -->
+    <div class="card min-w-0 p-6 {{ 'xl:col-span-3' if T else 'xl:col-span-5' }}" x-data="{ semua: false }">
+      <h3 class="text-lg font-semibold text-slate-900">Linimasa periode merah dan peristiwanya</h3>
+      <p class="mt-1 text-sm leading-relaxed text-slate-600">
+        {{ catatan.jumlah_tercatat }} dari {{ catatan.jumlah_periode }} periode merah sejak 2020 sudah punya catatan peristiwa.
+        Periode lainnya umumnya singkat, 1 sampai 5 hari, dan belum ditelusuri.
+      </p>
+
+      {% set maxhari = (catatan.periode | map(attribute="hari") | max) if catatan.periode else 1 %}
+      <ol class="relative mt-6">
+        <span class="absolute bottom-2 left-[7px] top-2 w-0.5 bg-red-100"></span>
+        {% for r in catatan.periode %}
+          <li class="relative pb-7 pl-9 last:pb-0" {% if loop.index > 5 %}x-show="semua" style="display: none"{% endif %}>
+            <span class="absolute left-0 top-1 h-4 w-4 rounded-full border-[3px] border-white bg-red-500 ring-2 ring-red-200"></span>
+            <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+              <span class="font-semibold text-slate-900">{{ rentang(r.mulai, r.akhir) }}</span>
+              <span class="text-sm text-slate-500">{{ r.hari }} hari Waspada, puncak {{ angka(r.puncak * 100, 0) }}%</span>
+            </div>
+            <div class="mt-2 h-1.5 w-full max-w-xs rounded-full bg-slate-100">
+              <div class="h-1.5 rounded-full bg-red-400" style="width: {{ [r.hari / maxhari * 100, 4]|max|round(1) }}%"></div>
+            </div>
+            {% for ev in r.peristiwa %}
+              <div id="ev-{{ ev.tanggal }}" class="mt-3 scroll-mt-24 rounded-xl bg-slate-50 p-4 ring-1 ring-slate-100 transition">
+                <div class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+                  <span class="font-semibold text-slate-900">{{ ev.judul }}</span>
+                  <span class="text-xs font-medium text-slate-500">{{ tanggal(ev.tanggal) }}</span>
+                </div>
+                <p class="mt-1.5 text-sm leading-relaxed text-slate-600">{{ ev.keterangan }}</p>
+                {% if ev.sumber_url %}<div class="mt-2 text-sm">{{ tautan_luar(ev.sumber_url, ev.sumber_media or "Sumber") }}</div>{% endif %}
+              </div>
+            {% endfor %}
+          </li>
+        {% endfor %}
+      </ol>
+      {% if catatan.periode|length > 5 %}
+        <button type="button" @click="semua = !semua"
+                class="mt-5 rounded-full bg-slate-100 px-4 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-200"
+                x-text="semua ? 'Tampilkan lebih sedikit' : 'Tampilkan {{ catatan.periode|length - 5 }} periode lebih lama'"></button>
+      {% endif %}
+      <p class="mt-5 text-xs leading-relaxed text-slate-500">
+        Catatan peristiwa disusun manual dari pemberitaan media dan disimpan di data/peristiwa.csv.
+        Tanda belah ketupat oranye pada grafik peluang di atas menunjukkan tanggal peristiwa ini.
+      </p>
+    </div>
   </div>
 </section>
 
@@ -564,6 +712,7 @@ document.addEventListener("DOMContentLoaded", updateTimelines);
 </script>
 <script>
 const E = {{ ews | tojson }};
+const PERISTIWA = {{ catatan.penanda | tojson }};   // [{tanggal, judul, media}] dari data/peristiwa.csv
 const M = {{ market | tojson }};
 const cut = E.cutoff;
 
@@ -653,6 +802,14 @@ const cut = E.cutoff;
     const iAkhir = p.length - 1, akhirWaspada = p[iAkhir] >= cut;
     document.getElementById("trend-ringkas").innerHTML = ringkasan(p, st, label);
 
+    // Peristiwa tercatat di rentang ini: ditaruh pada hari bursa pertama pada/sesudah tanggal peristiwa
+    const ev = {};
+    for (const x of PERISTIWA) {
+      if (x.tanggal < d[0] || x.tanggal > d[iAkhir]) continue;
+      const i = d.findIndex(t => t >= x.tanggal);
+      if (i >= 0) (ev[i] = ev[i] || []).push(x);
+    }
+
     chart.setOption({
       animationDuration: 600,
       grid: { left: 44, right: 20, top: 28, bottom: 28 },
@@ -665,7 +822,9 @@ const cut = E.cutoff;
           return `<div style="font-weight:600;color:#0f172a;margin-bottom:4px">${tglPanjang(d[i])}</div>` +
             `<div>Peluang tekanan <b>${persen(p[i])}</b></div>` +
             `<div>Status <b style="color:${w ? "#b91c1c" : "#047857"}">${w ? "Waspada" : "Normal"}</b></div>` +
-            (st[i] ? `<div style="color:#b91c1c;margin-top:4px">Hari tekanan terjadi</div>` : "");
+            (st[i] ? `<div style="color:#b91c1c;margin-top:4px">Hari tekanan terjadi</div>` : "") +
+            (ev[i] || []).map(x => `<div style="margin-top:6px;padding-top:6px;border-top:1px solid #f1f5f9;max-width:260px;white-space:normal">` +
+              `<span style="color:#c2410c;font-weight:600">Peristiwa:</span> ${x.judul}</div>`).join("");
         },
       },
       xAxis: {
@@ -698,9 +857,26 @@ const cut = E.cutoff;
                                 formatter: "Hari ini " + persen(p[iAkhir]) } } },
         { name: "Hari tekanan", type: "bar", data: st.map(x => (x ? 1 : 0)), z: 1, silent: true,
           barWidth: "100%", itemStyle: { color: "rgba(239,68,68,.14)" }, tooltip: { show: false } },
+        { name: "Peristiwa", type: "scatter", z: 4, symbol: "diamond", symbolSize: 13, cursor: "pointer",
+          data: Object.keys(ev).map(i => [+i, 0.94]),
+          itemStyle: { color: "#f97316", borderColor: "#fff", borderWidth: 2 },
+          markLine: { silent: true, symbol: "none", label: { show: false },
+                      lineStyle: { color: "#fdba74", type: [3, 3], width: 1 },
+                      data: Object.keys(ev).map(i => ({ xAxis: +i })) } },
       ],
     }, true);
   }
+
+  // Klik penanda peristiwa: lompat ke catatannya di bagian "Apa yang terjadi saat status merah?"
+  chart.on("click", { seriesName: "Peristiwa" }, prm => {
+    const tgl = chart.getOption().xAxis[0].data[prm.data[0]];
+    const cocok = PERISTIWA.filter(x => x.tanggal <= tgl).pop();      // peristiwa yang dipetakan ke hari bursa ini
+    const el = cocok && document.getElementById("ev-" + cocok.tanggal);
+    if (!el) return;
+    el.scrollIntoView({ behavior: "smooth", block: "center" });
+    el.classList.add("ring-2", "ring-orange-300");
+    setTimeout(() => el.classList.remove("ring-2", "ring-orange-300"), 1800);
+  });
 
   // Tombol rentang waktu
   const tombol = [...document.querySelectorAll("#trend-rentang button")];
