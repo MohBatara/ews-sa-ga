@@ -32,6 +32,26 @@ SESUDAH_HARI = 5          # dan sampai 5 hari kalender sesudah periode berakhir
 PASAR_RINGKAS = [("ihsg", "IHSG", -1), ("usdidr", "Kurs USD/IDR", +1), ("vix", "VIX", +1)]
 
 
+# Nama media yang mudah dibaca, dicocokkan dengan akhir nama domain dari GDELT
+NAMA_MEDIA = {
+    "kontan.co.id": "Kontan", "cnbcindonesia.com": "CNBC Indonesia", "bisnis.com": "Bisnis.com",
+    "antaranews.com": "Antara", "katadata.co.id": "Katadata", "kompas.com": "Kompas", "kompas.id": "Kompas",
+    "tempo.co": "Tempo", "detik.com": "detikcom", "cnnindonesia.com": "CNN Indonesia", "idxchannel.com": "IDX Channel",
+    "investor.id": "Investor Daily", "liputan6.com": "Liputan6", "republika.co.id": "Republika",
+    "thejakartapost.com": "The Jakarta Post", "jakartaglobe.id": "Jakarta Globe", "okezone.com": "Okezone",
+    "sindonews.com": "SINDOnews", "merdeka.com": "Merdeka", "rri.co.id": "RRI", "metrotvnews.com": "Metro TV",
+    "reuters.com": "Reuters", "bloomberg.com": "Bloomberg",
+}
+
+
+def nama_media(domain: str) -> str:
+    d = (domain or "").lower()
+    for akhir, nama in NAMA_MEDIA.items():
+        if d == akhir or d.endswith("." + akhir):
+            return nama
+    return d
+
+
 def periode_merah(dates: list[str], p: list[float], ambang: float, celah: int = CELAH) -> list[dict]:
     """Kelompokkan hari berstatus Waspada (p >= ambang) menjadi periode. Hasil: terlama di depan.
     Aturannya sama dengan pita merah di grafik Beranda, jadi periode di sini cocok dengan yang dilihat pembaca."""
@@ -123,6 +143,10 @@ def _berita_periode(arsip: dict, r: dict) -> dict | None:
                 dilihat.add(a["url"])
                 artikel.append(a)
     artikel.sort(key=lambda a: a.get("tanggal", ""), reverse=True)
+    for a in artikel:
+        a["media"] = nama_media(a.get("domain", ""))
+        t = a.get("tanggal", "")
+        a["iso"] = f"{t[:4]}-{t[4:6]}-{t[6:8]}" if len(t) == 8 else t
     return {"diambil": max(v.get("diambil", "") for v in cocok), "artikel": artikel}
 
 
@@ -141,7 +165,9 @@ def get_catatan_merah() -> dict:
     for ev in peristiwa:
         kandidat = [(d, r) for r in semua if (d := _jarak(ev["tanggal"], r)) is not None]
         if kandidat:
-            min(kandidat, key=lambda x: x[0])[1]["peristiwa"].append(ev)
+            r = min(kandidat, key=lambda x: x[0])[1]
+            r["peristiwa"].append(ev)
+            ev["periode"] = r["mulai"]
 
     for r in semua:
         r["berlangsung"] = r["i_akhir"] == n - 1           # hari bursa terakhir masih berstatus Waspada
@@ -154,8 +180,11 @@ def get_catatan_merah() -> dict:
     return {
         "terakhir": terakhir,
         "periode": [r for r in reversed(semua) if r["peristiwa"]],   # linimasa: hanya periode yang punya catatan
+        "semua": list(reversed(semua)),                               # semua periode, terbaru di depan
+        "terpanjang": max(semua, key=lambda r: r["hari"]) if semua else None,
         "jumlah_periode": len(semua),
         "jumlah_tercatat": sum(1 for r in semua if r["peristiwa"]),
-        "penanda": [{"tanggal": ev["tanggal"], "judul": ev["judul"], "media": ev["sumber_media"]} for ev in peristiwa],
+        "penanda": [{"tanggal": ev["tanggal"], "judul": ev["judul"], "media": ev["sumber_media"],
+                     "periode": ev.get("periode")} for ev in peristiwa],
         "tanggal_data": s["dates"][-1],
     }

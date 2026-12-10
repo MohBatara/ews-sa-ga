@@ -1,0 +1,92 @@
+{% extends "base_public.html" %}
+{% from "_publik_ui.html" import angka, tanggal, kepala %}
+{% block title %}Edukasi{% endblock %}
+
+{% block page %}
+{{ kepala("Edukasi", 'Belajar Membaca <span class="text-sky-700">Sinyal Tekanan</span>',
+          "Coba sendiri bagaimana perubahan pasar menggeser peluang tekanan, lalu pelajari apa yang sebaiknya dilakukan saat status berubah menjadi Waspada.",
+          [("#simulasi", "Simulasi"), ("#saat-waspada", "Saat status Waspada"), ("#faq", "Tanya jawab")]) }}
+
+<main class="mx-auto max-w-7xl px-6">
+{% include "_simulasi.html" %}
+
+<!-- ================= Saat status Waspada ================= -->
+<section id="saat-waspada" class="scroll-mt-20 border-t border-slate-100 py-16">
+  <div class="grid grid-cols-1 gap-12 lg:grid-cols-12">
+    <div class="lg:col-span-5">
+      <div class="lg:sticky lg:top-28">
+        <span class="inline-flex items-center gap-2 rounded-full bg-red-50 px-3 py-1 text-sm font-medium text-red-700 ring-1 ring-red-100">
+          <span class="h-2 w-2 rounded-full bg-red-500"></span>Waspada
+        </span>
+        <h2 class="mt-5 text-3xl font-bold leading-tight tracking-tight text-slate-900 lg:text-4xl">
+          Saat status menunjukkan <span class="text-sky-700">Waspada</span>
+        </h2>
+        <p class="mt-4 text-[17px] leading-relaxed text-slate-600">
+          Artinya kondisi pasar hari ini mirip dengan hari-hari menjelang tekanan di masa lalu.
+          Anggap ini tanda untuk lebih berhati-hati, bukan alasan untuk bertindak terburu-buru.
+        </p>
+      </div>
+    </div>
+
+    <ol class="divide-y divide-slate-200 border-y border-slate-200 lg:col-span-7">
+      {% for ic, judul, isi in [
+        ("M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z",
+         "Pantau lebih sering",
+         "Ikuti pergerakan kurs, IHSG, dan berita ekonomi. Bagian pendorong sinyal di atas menunjukkan indikator yang paling berpengaruh hari ini."),
+        ("M12 3v18M5 7h14M5 7l-3 6a3 3 0 0 0 6 0zM19 7l-3 6a3 3 0 0 0 6 0z",
+         "Periksa eksposur Anda",
+         "Hitung seberapa besar aset, utang, atau transaksi Anda terdampak bila rupiah melemah atau harga saham turun tajam."),
+        ("M10 9v6M14 9v6M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z",
+         "Tetap tenang",
+         "Sebagian peringatan tidak diikuti tekanan. Ambil keputusan dari pertimbangan yang menyeluruh, bukan dari satu sinyal saja."),
+      ] %}
+        <li class="flex gap-5 py-7">
+          <span class="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-700">
+            <svg class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="1.7" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round"><path d="{{ ic }}"/></svg>
+          </span>
+          <div>
+            <h3 class="text-lg font-semibold text-slate-900">{{ judul }}</h3>
+            <p class="mt-1.5 leading-relaxed text-slate-600">{{ isi }}</p>
+          </div>
+        </li>
+      {% endfor %}
+    </ol>
+  </div>
+</section>
+
+<!-- ================= FAQ ================= -->
+<section id="faq" class="scroll-mt-20 py-14">
+  <div class="eyebrow">FAQ</div>
+  <h2 class="mt-2 text-3xl font-bold tracking-tight text-slate-900 lg:text-4xl">Pertanyaan <span class="text-sky-700">Umum</span></h2>
+  <div class="mt-8 divide-y divide-slate-200 rounded-2xl border border-slate-200" x-data="{ open: null }">
+    {% for q, a in [
+      ("Apakah status WASPADA berarti pasar pasti jatuh?",
+       "Tidak. WASPADA berarti peluang tekanan sedang di atas ambang alarm. Sebagian peringatan tidak diikuti tekanan, sama seperti prakiraan hujan yang tidak selalu terbukti."),
+      ("Apa bedanya hari tekanan dengan krisis?",
+       "Hari tekanan adalah hari ketika gabungan pelemahan rupiah, penurunan IHSG, dan gejolak saham masuk 5% tertinggi dalam sejarah. Tidak setiap masa tekanan berkembang menjadi krisis ekonomi."),
+      ("Seberapa sering data diperbarui?",
+       "Setiap hari kerja setelah bursa tutup. Status mengikuti hari bursa IHSG terakhir yang tersedia; tanggalnya tercantum di kartu Kondisi terbaru di bagian atas Beranda."),
+      ("Data apa saja yang dipakai?",
+       "Kurs USD/IDR, IHSG, indeks ketakutan pasar global (VIX), yield obligasi pemerintah AS 10 tahun, indeks dolar AS, dan harga minyak Brent."),
+      ("Mengapa periode peringatannya 10 hari bursa?",
+       "Sekitar dua minggu dianggap cukup untuk bersiap, tetapi masih cukup dekat untuk diperkirakan dari kondisi pasar saat ini."),
+      ("Bagaimana indikator model dipilih?",
+       "Dari 32 kandidat indikator ada lebih dari 4 miliar kemungkinan kombinasi. Algoritma Simulated Annealing dan Genetic Algorithm mencari kombinasi terbaik menurut kriteria statistik BIC."),
+      ("Apakah model ikut berubah setiap hari?",
+       "Tidak. Model dibuat dari data 2006 sampai 2019 dan tetap sama. Yang berubah setiap hari hanya data terbaru dan peluang yang dihitung darinya."),
+      ("Siapa yang membuat situs ini?",
+       "Situs ini adalah final project mata kuliah Komputasi Statistik Intensif, bukan layanan resmi lembaga pemerintah atau otoritas keuangan."),
+    ] %}
+      <div>
+        <button @click="open = open === {{ loop.index }} ? null : {{ loop.index }}"
+                class="flex w-full items-center justify-between gap-4 px-6 py-4 text-left font-medium text-slate-900 hover:bg-slate-50">
+          <span>{{ q }}</span>
+          <span class="text-xl text-sky-700" x-text="open === {{ loop.index }} ? '−' : '+'"></span>
+        </button>
+        <div x-show="open === {{ loop.index }}" x-cloak x-transition class="px-6 pb-5 text-sm leading-relaxed text-slate-600">{{ a }}</div>
+      </div>
+    {% endfor %}
+  </div>
+</section>
+</main>
+{% endblock %}

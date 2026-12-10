@@ -105,7 +105,7 @@
     <nav class="hidden items-center gap-1 lg:flex" x-data="{ buka: null }"
          @click.outside="buka = null" @keydown.escape.window="buka = null">
       {% for label, url, anak in public_nav %}
-        {% set aktif = (url and path == url) or (path in anak|map('first')|list) %}
+        {% set aktif = label == nav_aktif %}
         {% if not anak %}
           <a href="{{ url }}" class="rounded-full px-4 py-2 text-sm font-semibold transition
              {{ 'bg-slate-100 text-slate-900' if aktif else 'text-slate-600 hover:bg-slate-50 hover:text-slate-900' }}">{{ label }}</a>

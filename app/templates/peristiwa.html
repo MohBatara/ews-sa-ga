@@ -1,0 +1,307 @@
+{% extends "base_public.html" %}
+{% from "_publik_ui.html" import angka, tanggal, rentang, tautan_luar %}
+{% block title %}Catatan Periode Merah{% endblock %}
+
+{# Halaman lengkap periode merah (status Waspada). Data: app/catatan.py -> get_catatan_merah().
+   Peristiwa dari data/peristiwa.csv (dikurasi), berita dari data/berita.json (GDELT, otomatis). #}
+
+{% block content %}
+{% set T = catatan.terakhir %}
+{% set P = catatan.terpanjang %}
+<h1 class="text-2xl font-semibold tracking-tight text-slate-900">Catatan Periode Merah</h1>
+<p class="mt-1 max-w-3xl text-slate-500">
+  Setiap periode berstatus Waspada sejak 2020, disandingkan dengan peristiwa dan berita pada waktu yang sama.
+  Model tidak membaca berita; catatan ini membantu menilai apakah sinyalnya masuk akal. Berita adalah konteks, bukan bukti penyebab.
+</p>
+
+<!-- Ringkasan -->
+<div class="mt-6 grid grid-cols-2 gap-4 lg:grid-cols-4">
+  <div class="card p-5">
+    <div class="text-sm font-medium text-slate-500">Periode merah sejak 2020</div>
+    <div class="mt-1 text-3xl font-semibold text-slate-900">{{ catatan.jumlah_periode }}</div>
+    <div class="text-xs text-slate-500">hari Waspada yang berdekatan digabung</div>
+  </div>
+  <div class="card p-5">
+    <div class="text-sm font-medium text-slate-500">Sudah punya catatan</div>
+    <div class="mt-1 text-3xl font-semibold text-slate-900">{{ catatan.jumlah_tercatat }} <span class="text-lg text-slate-400">/ {{ catatan.jumlah_periode }}</span></div>
+    <div class="text-xs text-slate-500">sisanya periode singkat yang belum ditelusuri</div>
+  </div>
+  <div class="card p-5">
+    <div class="text-sm font-medium text-slate-500">Periode terpanjang</div>
+    <div class="mt-1 text-3xl font-semibold text-slate-900">{{ P.hari if P else "-" }} <span class="text-lg text-slate-400">hari</span></div>
+    <div class="truncate text-xs text-slate-500">{% if P %}{{ rentang(P.mulai, P.akhir) }}{% endif %}</div>
+  </div>
+  <div class="card p-5">
+    <div class="text-sm font-medium text-slate-500">Periode terakhir</div>
+    {% if T %}
+      <div class="mt-1 text-2xl font-semibold sm:text-3xl {{ 'text-red-600' if T.berlangsung else 'text-slate-900' }}">
+        {{ "Berlangsung" if T.berlangsung else ("Baru reda" if T.bisa_berlanjut else "Selesai") }}</div>
+      <div class="text-xs text-slate-500">berakhir {{ tanggal(T.akhir) }}{% if not T.berlangsung %}, {{ T.hari_normal }} hari bursa lalu{% endif %}</div>
+    {% else %}<div class="mt-1 text-3xl font-semibold text-slate-900">-</div>{% endif %}
+  </div>
+</div>
+
+<!-- Grafik seluruh riwayat dengan penanda peristiwa -->
+<div class="card mt-6 p-5">
+  <div class="flex flex-wrap items-start justify-between gap-3">
+    <div>
+      <h2 class="font-semibold text-slate-900">Peluang tekanan sejak 2020 dan peristiwa yang tercatat</h2>
+      <p class="mt-0.5 text-sm text-slate-500">Klik belah ketupat oranye untuk membuka catatannya. Geser batang di bawah grafik untuk memperbesar rentang.</p>
+    </div>
+    <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-slate-600">
+      <span class="flex items-center gap-2"><span class="h-0.5 w-5 rounded bg-sky-600"></span>Normal</span>
+      <span class="flex items-center gap-2"><span class="h-0.5 w-5 rounded bg-red-600"></span>Waspada</span>
+      <span class="flex items-center gap-2"><svg class="h-3.5 w-3.5" viewBox="0 0 14 14"><path d="M7 1 13 7 7 13 1 7Z" fill="#f97316"/></svg>Peristiwa</span>
+    </div>
+  </div>
+  <div id="riwayat" class="mt-3 h-[300px] sm:h-[340px]"></div>
+</div>
+
+{% if T %}
+<!-- Periode terakhir + berita -->
+<div class="mt-6 grid grid-cols-1 gap-6 xl:grid-cols-5">
+  <div class="card min-w-0 p-6 xl:col-span-2">
+    <div class="text-sm font-medium text-slate-500">Periode merah terakhir</div>
+    <div class="mt-1 text-xl font-semibold text-slate-900">{{ rentang(T.mulai, T.akhir) }}</div>
+    <div class="mt-4 grid grid-cols-2 gap-3">
+      <div class="rounded-xl bg-red-50/70 p-3.5 ring-1 ring-red-100">
+        <div class="text-xs font-medium text-red-800/80">Hari berstatus Waspada</div>
+        <div class="mt-1 text-2xl font-semibold text-red-700">{{ T.hari }}</div>
+      </div>
+      <div class="rounded-xl bg-red-50/70 p-3.5 ring-1 ring-red-100">
+        <div class="text-xs font-medium text-red-800/80">Puncak peluang tekanan</div>
+        <div class="mt-1 text-2xl font-semibold text-red-700">{{ angka(T.puncak * 100, 0)|trim }}%</div>
+      </div>
+    </div>
+    <div class="mt-3 grid grid-cols-3 gap-2">
+      {% for m in T.pasar %}
+        {% set rp = "Rp" if m.key == "usdidr" else "" %}
+        <div class="min-w-0 rounded-xl bg-white p-3 ring-1 ring-slate-100" title="dari {{ rp }}{{ angka(m.awal, 0 if m.awal > 1000 else 2)|trim }} ke {{ rp }}{{ angka(m.akhir, 0 if m.akhir > 1000 else 2)|trim }}">
+          <div class="truncate text-xs text-slate-500">{{ "Kurs USD/IDR" if m.key == "usdidr" else m.nama }}</div>
+          <div class="mt-0.5 font-semibold {{ 'text-red-700' if m.buruk else 'text-emerald-700' }}">{{ "+" if m.ubah > 0 else "" }}{{ angka(m.ubah * 100, 1)|trim }}%</div>
+          <div class="mt-0.5 truncate text-[11px] text-slate-400">ke {{ rp }}{{ angka(m.akhir, 0 if m.akhir > 1000 else 2)|trim }}</div>
+        </div>
+      {% endfor %}
+    </div>
+    <p class="mt-3 text-xs leading-relaxed text-slate-500">Perubahan dari penutupan sebelum periode dimulai sampai hari merah terakhir.</p>
+  </div>
+
+  <!-- Berita: kartu berjajar yang digeser ke samping, jadi berapa pun jumlahnya tingginya tetap -->
+  <div id="berita" class="card min-w-0 scroll-mt-24 p-6 xl:col-span-3" x-data="{ geser(arah) { const j = this.$refs.jalur; j.scrollBy({ left: arah * j.clientWidth * 0.85, behavior: 'smooth' }); } }">
+    <div class="flex items-center justify-between gap-3">
+      <div class="min-w-0">
+        <h2 class="font-semibold text-slate-900">Berita pada periode ini</h2>
+        <p class="mt-0.5 text-sm text-slate-500">{% if T.berita and T.berita.artikel %}{{ T.berita.artikel|length }} judul dari media nasional{% else %}Belum ada arsip{% endif %}</p>
+      </div>
+      {% if T.berita and T.berita.artikel|length > 2 %}
+      <div class="flex shrink-0 gap-2">
+        <button type="button" @click="geser(-1)" aria-label="Berita sebelumnya" class="flex h-9 w-9 items-center justify-center rounded-full text-slate-600 ring-1 ring-slate-200 transition hover:bg-slate-50 hover:text-slate-900">
+          <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg></button>
+        <button type="button" @click="geser(1)" aria-label="Berita berikutnya" class="flex h-9 w-9 items-center justify-center rounded-full text-slate-600 ring-1 ring-slate-200 transition hover:bg-slate-50 hover:text-slate-900">
+          <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></button>
+      </div>
+      {% endif %}
+    </div>
+
+    {% if T.berita and T.berita.artikel %}
+      <div x-ref="jalur" class="jalur-berita -mx-1 mt-4 flex snap-x snap-mandatory gap-3 overflow-x-auto scroll-smooth px-1 pb-1">
+        {% for a in T.berita.artikel %}
+          <a href="{{ a.url }}" target="_blank" rel="noopener noreferrer"
+             class="group flex w-[82%] shrink-0 snap-start flex-col rounded-xl bg-slate-50 p-4 ring-1 ring-slate-100 transition hover:bg-white hover:ring-sky-200 sm:w-[calc(50%-6px)]">
+            <div class="flex items-center gap-2">
+              <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-white text-[11px] font-bold text-slate-600 ring-1 ring-slate-200">{{ a.media[:2]|upper }}</span>
+              <span class="min-w-0 truncate text-xs font-medium text-slate-600">{{ a.media }}</span>
+              {% if a.bahasa and a.bahasa != "Indonesian" %}<span class="ml-auto shrink-0 rounded bg-slate-200/70 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">EN</span>{% endif %}
+            </div>
+            <p class="mt-3 line-clamp-3 min-h-[3.75rem] text-sm font-medium leading-snug text-slate-800 group-hover:text-sky-700">{{ a.judul }}</p>
+            <div class="mt-auto pt-3 text-xs text-slate-400">{{ tanggal(a.iso) }}</div>
+          </a>
+        {% endfor %}
+      </div>
+      <p class="mt-4 text-xs leading-relaxed text-slate-500">
+        Dikumpulkan otomatis dari indeks berita GDELT ({{ T.berita.diambil }}), disaring ke media nasional yang judulnya menyebut pasar.
+        Yang disimpan hanya judul dan tautan; isi berita ada di situs medianya.
+      </p>
+    {% else %}
+      <p class="mt-4 rounded-xl border border-dashed border-slate-200 p-4 text-sm leading-relaxed text-slate-500">
+        Arsip diisi otomatis dari GDELT setiap kali data diperbarui, dan hanya menjangkau berita sekitar 3 bulan terakhir.
+        Untuk periode lama, lihat catatan peristiwa di bawah.
+      </p>
+    {% endif %}
+  </div>
+</div>
+{% endif %}
+
+<!-- Linimasa: setiap periode satu baris ringkas, dibuka bila diklik -->
+{% set maxhari = (catatan.semua | map(attribute="hari") | max) if catatan.semua else 1 %}
+{% set pertama = catatan.periode[0].mulai if catatan.periode else "" %}
+<div class="card mt-6 p-5 sm:p-6"
+     x-data="{ buka: '{{ pertama }}', filter: 'catatan' }"
+     @buka-periode.window="filter = 'semua'; buka = $event.detail.periode;
+                           $nextTick(() => { const el = document.getElementById($event.detail.id) || document.getElementById('p-' + buka);
+                                             el && el.scrollIntoView({ behavior: 'smooth', block: 'center' }); })">
+  <div class="flex flex-wrap items-center justify-between gap-3">
+    <div>
+      <h2 class="font-semibold text-slate-900">Linimasa periode merah</h2>
+      <p class="mt-0.5 text-sm text-slate-500">Klik satu periode untuk melihat peristiwa, pergerakan pasar, dan beritanya.</p>
+    </div>
+    <div class="inline-flex rounded-full bg-slate-100 p-1 text-sm">
+      <button type="button" @click="filter = 'catatan'" class="rounded-full px-3 py-1 font-medium transition"
+              :class="filter === 'catatan' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-800'">Ada catatan ({{ catatan.jumlah_tercatat }})</button>
+      <button type="button" @click="filter = 'semua'" class="rounded-full px-3 py-1 font-medium transition"
+              :class="filter === 'semua' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-800'">Semua ({{ catatan.jumlah_periode }})</button>
+    </div>
+  </div>
+
+  <ul class="mt-4 divide-y divide-slate-100 border-t border-slate-100">
+    {% for r in catatan.semua %}
+      {% set ada = r.peristiwa or (r.berita and r.berita.artikel) %}
+      <li id="p-{{ r.mulai }}" class="scroll-mt-24" {% if not r.peristiwa %}x-show="filter === 'semua'" style="display: none"{% endif %}>
+        <button type="button" {% if ada %}@click="buka = (buka === '{{ r.mulai }}' ? null : '{{ r.mulai }}')"{% endif %}
+                class="grid w-full grid-cols-[1fr_auto] items-center gap-x-4 gap-y-2 py-3.5 text-left sm:grid-cols-[minmax(0,16rem)_1fr_auto]
+                       {{ 'cursor-pointer hover:bg-slate-50/70' if ada else 'cursor-default' }}">
+          <span class="min-w-0">
+            <span class="block truncate font-medium {{ 'text-slate-900' if ada else 'text-slate-500' }}">{{ rentang(r.mulai, r.akhir) }}</span>
+            <span class="block text-xs text-slate-500 sm:hidden">{{ r.hari }} hari Waspada, puncak {{ angka(r.puncak * 100, 0)|trim }}%</span>
+          </span>
+          <span class="hidden items-center gap-3 sm:flex">
+            <span class="h-1.5 flex-1 rounded-full bg-slate-100">
+              <span class="block h-1.5 rounded-full {{ 'bg-red-400' if ada else 'bg-slate-300' }}" style="width: {{ [r.hari / maxhari * 100, 3]|max|round(1) }}%"></span>
+            </span>
+            <span class="w-48 shrink-0 whitespace-nowrap text-right text-xs text-slate-500">{{ r.hari }} hari Waspada, puncak {{ angka(r.puncak * 100, 0)|trim }}%</span>
+          </span>
+          <span class="flex items-center justify-end gap-2">
+            {% if r.peristiwa %}
+              <span class="rounded-full bg-orange-50 px-2.5 py-0.5 text-xs font-semibold text-orange-700 ring-1 ring-orange-100">{{ r.peristiwa|length }} peristiwa</span>
+            {% elif ada %}
+              <span class="rounded-full bg-sky-50 px-2.5 py-0.5 text-xs font-semibold text-sky-700 ring-1 ring-sky-100">berita</span>
+            {% else %}
+              <span class="text-xs text-slate-400">belum ditelusuri</span>
+            {% endif %}
+            {% if ada %}
+              <svg class="h-4 w-4 text-slate-400 transition-transform duration-200" :class="buka === '{{ r.mulai }}' && 'rotate-180'" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>
+            {% else %}<span class="w-4"></span>{% endif %}
+          </span>
+        </button>
+
+        {% if ada %}
+        <div x-show="buka === '{{ r.mulai }}'" x-transition.opacity.duration.200ms {% if r.mulai != pertama %}style="display: none"{% endif %} class="pb-5">
+          <div class="flex flex-wrap gap-2">
+            {% for m in r.pasar %}
+              <span class="rounded-lg px-2.5 py-1 text-xs font-medium ring-1 {{ 'bg-red-50 text-red-700 ring-red-100' if m.buruk else 'bg-emerald-50 text-emerald-700 ring-emerald-100' }}">
+                {{ m.nama }} {{ "+" if m.ubah > 0 else "" }}{{ angka(m.ubah * 100, 1)|trim }}%</span>
+            {% endfor %}
+          </div>
+          {% if r.peristiwa %}
+          <div class="mt-3 grid grid-cols-1 gap-3 lg:grid-cols-{{ 2 if r.peristiwa|length > 1 else 1 }}">
+            {% for ev in r.peristiwa %}
+              <div id="ev-{{ ev.tanggal }}" class="scroll-mt-24 rounded-xl bg-slate-50 p-4 ring-1 ring-slate-100 transition">
+                <div class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+                  <span class="font-semibold text-slate-900">{{ ev.judul }}</span>
+                  <span class="text-xs font-medium text-slate-500">{{ tanggal(ev.tanggal) }}</span>
+                </div>
+                <p class="mt-1.5 text-sm leading-relaxed text-slate-600">{{ ev.keterangan }}</p>
+                {% if ev.sumber_url %}<div class="mt-2 text-sm">{{ tautan_luar(ev.sumber_url, ev.sumber_media or "Sumber") }}</div>{% endif %}
+              </div>
+            {% endfor %}
+          </div>
+          {% endif %}
+          {% if r.berita and r.berita.artikel and r.mulai != (T.mulai if T else "") %}
+            <div class="mt-3 text-xs font-medium text-slate-500">Judul berita</div>
+            <ul class="mt-1 grid grid-cols-1 gap-x-6 lg:grid-cols-2">
+              {% for a in r.berita.artikel[:4] %}
+                <li class="min-w-0 py-1.5"><a href="{{ a.url }}" target="_blank" rel="noopener noreferrer" class="line-clamp-1 text-sm text-slate-700 hover:text-sky-700" title="{{ a.judul }}">{{ a.judul }}</a>
+                  <span class="text-xs text-slate-400">{{ a.media }}, {{ tanggal(a.iso) }}</span></li>
+              {% endfor %}
+            </ul>
+          {% endif %}
+        </div>
+        {% endif %}
+      </li>
+    {% endfor %}
+  </ul>
+  <p class="mt-4 text-xs leading-relaxed text-slate-500">
+    Periode merah: hari dengan peluang tekanan di atas ambang alarm; hari merah yang berjarak paling lama 3 hari bursa digabung.
+    Catatan peristiwa disusun manual dari pemberitaan media (data/peristiwa.csv).
+  </p>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<style>
+  .jalur-berita { scrollbar-width: none; }
+  .jalur-berita::-webkit-scrollbar { display: none; }
+</style>
+<script>
+(function () {
+  const E = {{ ews | tojson }}, S = E.series, cut = E.cutoff;
+  const PERISTIWA = {{ catatan.penanda | tojson }};
+  const BULAN = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
+  const tgl = s => { const t = new Date(s + "T00:00:00"); return `${t.getDate()} ${BULAN[t.getMonth()]} ${t.getFullYear()}`; };
+
+  // Peristiwa ditaruh pada hari bursa pertama pada/sesudah tanggalnya
+  const ev = {};
+  for (const x of PERISTIWA) {
+    const i = S.dates.findIndex(t => t >= x.tanggal);
+    if (i >= 0) (ev[i] = ev[i] || []).push(x);
+  }
+
+  const chart = echarts.init(document.getElementById("riwayat"));
+  chart.setOption({
+    grid: { left: 44, right: 16, top: 16, bottom: 64 },
+    tooltip: {
+      trigger: "axis", backgroundColor: "#fff", borderColor: "#e2e8f0", padding: [10, 12],
+      textStyle: { color: "#334155", fontSize: 13 }, axisPointer: { type: "line", lineStyle: { color: "#94a3b8" } },
+      formatter: ps => {
+        const i = ps[0].dataIndex, w = S.p[i] >= cut;
+        return `<div style="font-weight:600;color:#0f172a;margin-bottom:4px">${tgl(S.dates[i])}</div>` +
+          `<div>Peluang tekanan <b>${fmt(S.p[i] * 100, 1)}%</b>, <b style="color:${w ? "#b91c1c" : "#047857"}">${w ? "Waspada" : "Normal"}</b></div>` +
+          (ev[i] || []).map(x => `<div style="margin-top:6px;padding-top:6px;border-top:1px solid #f1f5f9;max-width:260px;white-space:normal">` +
+            `<span style="color:#c2410c;font-weight:600">${x.judul}</span></div>`).join("");
+      },
+    },
+    xAxis: { type: "category", data: S.dates, boundaryGap: false, axisTick: { show: false },
+             axisLine: { lineStyle: { color: "#cbd5e1" } },
+             axisLabel: { color: "#64748b", fontSize: 12, formatter: v => BULAN[+v.slice(5, 7) - 1] + " " + v.slice(0, 4) } },
+    yAxis: { type: "value", min: 0, max: 1, interval: 0.25, splitLine: { lineStyle: { color: "#f1f5f9" } },
+             axisLabel: { color: "#64748b", fontSize: 12, formatter: v => Math.round(v * 100) + "%" } },
+    // Di layar sempit grafik dibuka pada dua tahun terakhir supaya garisnya terbaca
+    dataZoom: [{ type: "inside", start: innerWidth < 640 ? 60 : 0 }, { type: "slider", start: innerWidth < 640 ? 60 : 0, height: 22, bottom: 14, borderColor: "#e2e8f0",
+                 fillerColor: "rgba(2,132,199,.08)", handleStyle: { color: "#fff", borderColor: "#94a3b8" },
+                 dataBackground: { lineStyle: { color: "#cbd5e1" }, areaStyle: { color: "transparent" } },
+                 labelFormatter: (i, v) => tgl(v) }],
+    visualMap: { show: false, seriesIndex: 0, dimension: 1,
+                 pieces: [{ min: 0, max: cut, color: "#0284c7" }, { min: cut, max: 1, color: "#dc2626" }] },
+    series: [
+      { name: "Peluang", type: "line", data: S.p, showSymbol: false, lineStyle: { width: 1.5 }, areaStyle: { color: "transparent" },
+        markLine: { silent: true, symbol: "none", data: [{ yAxis: cut }], lineStyle: { color: "#64748b", type: [4, 4], width: 1 },
+                    label: { position: "insideStartTop", color: "#475569", fontSize: 12, formatter: "Ambang " + fmt(cut * 100, 1) + "%" } } },
+      { name: "Peristiwa", type: "scatter", z: 4, symbol: "diamond", symbolSize: 13, cursor: "pointer",
+        data: Object.keys(ev).map(i => [+i, 0.94]),
+        itemStyle: { color: "#f97316", borderColor: "#fff", borderWidth: 2 },
+        markLine: { silent: true, symbol: "none", label: { show: false }, lineStyle: { color: "#fdba74", type: [3, 3], width: 1 },
+                    data: Object.keys(ev).map(i => ({ xAxis: +i })) } },
+    ],
+  });
+
+  // Klik penanda: buka periode itu di linimasa dan sorot catatannya
+  const buka = x => {
+    window.dispatchEvent(new CustomEvent("buka-periode", { detail: { periode: x.periode, id: "ev-" + x.tanggal } }));
+    setTimeout(() => {
+      const el = document.getElementById("ev-" + x.tanggal);
+      if (!el) return;
+      el.classList.add("ring-2", "ring-orange-300");
+      setTimeout(() => el.classList.remove("ring-2", "ring-orange-300"), 1800);
+    }, 450);
+  };
+  chart.on("click", { seriesName: "Peristiwa" }, prm => { const x = ev[prm.data[0]]; if (x) buka(x[x.length - 1]); });
+
+  // Datang dari Beranda dengan alamat /peristiwa#ev-YYYY-MM-DD: buka catatan itu
+  const h = location.hash.match(/^#ev-(\d{4}-\d{2}-\d{2})$/);
+  if (h) {
+    const x = PERISTIWA.find(x => x.tanggal === h[1]);
+    if (x) document.addEventListener("alpine:initialized", () => setTimeout(() => buka(x), 300));
+  }
+})();
+</script>
+{% endblock %}

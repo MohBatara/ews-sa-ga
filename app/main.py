@@ -9,7 +9,8 @@ Susunan berkas, dengan padanan Laravel:
   - app/templates/      tampilan (Jinja2)             ~ resources/views (Blade)
 
 Aplikasi dibagi dua bagian:
-  1. Situs EWS publik (tanpa login)  : Beranda, Sinyal & Riwayat, Indikator Pasar   -> base_public.html
+  1. Situs EWS publik (tanpa login)  : Beranda, Sinyal & Riwayat, Indikator Pasar, Catatan periode merah,
+                                       Tentang EWS, Edukasi                         -> base_public.html
   2. Laboratorium Model (wajib login): Model, SA, GA, Perbandingan, Parameter,
                                        Pembaruan Data, Panduan                     -> base.html (sidebar)
   Akun dibuat dari Terminal: python -m app.auth tambah <nama_pengguna>
@@ -122,11 +123,11 @@ RUN_LOCK = threading.Lock()
 PUBLIC_NAV = [
     ("Beranda", "/", []),
     ("Pemantauan", None, [("/#kondisi", "Kondisi hari ini"), ("/sinyal", "Sinyal & Riwayat"),
-                          ("/indikator", "Indikator Pasar")]),
-    ("Tentang EWS", None, [("/#tekanan", "Apa itu tekanan pasar"), ("/#cara-kerja", "Cara kerja"),
-                           ("/#keandalan", "Seberapa bisa diandalkan")]),
-    ("Edukasi", None, [("/#simulasi", "Simulasi"), ("/#saat-waspada", "Saat status Waspada"),
-                       ("/#faq", "Tanya jawab")]),
+                          ("/indikator", "Indikator Pasar"), ("/peristiwa", "Catatan periode merah")]),
+    ("Tentang EWS", None, [("/tentang#tekanan", "Apa itu tekanan pasar"), ("/tentang#cara-kerja", "Cara kerja"),
+                           ("/tentang#manfaat", "Kenapa dibutuhkan"), ("/tentang#keandalan", "Seberapa bisa diandalkan")]),
+    ("Edukasi", None, [("/edukasi#simulasi", "Simulasi"), ("/edukasi#saat-waspada", "Saat status Waspada"),
+                       ("/edukasi#faq", "Tanya jawab")]),
 ]
 LAB_MENU = [
     ("Laboratorium Model", [
@@ -195,12 +196,25 @@ def waktu_pembaruan() -> str:
     return f"{t.day} {bulan[t.month - 1]} {t.year}, {t:%H.%M} WIB"
 
 
+def grup_aktif(path: str) -> str | None:
+    """Menu header yang disorot: Beranda bila di "/", selain itu grup yang punya halaman ini
+    (tautan "/tentang#cara-kerja" dihitung sebagai halaman "/tentang")."""
+    for label, url, anak in PUBLIC_NAV:
+        if url == path:
+            return label
+    for label, url, anak in PUBLIC_NAV:
+        if any(u.split("#")[0] == path for u, _ in anak):
+            return label
+    return None
+
+
 def render(request: Request, template: str, **context) -> HTMLResponse:
     """Kirim menu, pengguna, status EWS terkini, dan data halaman ke template."""
     latest = get_ews()["latest"]
     age = (date.today() - date.fromisoformat(latest["date"])).days     # umur data dalam hari kalender
     return templates.TemplateResponse(request, template, {
         "menu": LAB_MENU, "public_nav": PUBLIC_NAV, "path": request.url.path,
+        "nav_aktif": grup_aktif(request.url.path),
         "user": request.session.get("user"), "status": latest, "data_age": age,
         "waktu_update": waktu_pembaruan(), **context})
 
@@ -235,6 +249,21 @@ def keluar(request: Request):
 @app.get("/", response_class=HTMLResponse)
 def ringkasan(request: Request):
     return render(request, "index.html", ews=get_ews(), market=get_market(), catatan=get_catatan_merah())
+
+
+@app.get("/peristiwa", response_class=HTMLResponse)
+def peristiwa(request: Request):
+    return render(request, "peristiwa.html", ews=get_ews(), catatan=get_catatan_merah())
+
+
+@app.get("/tentang", response_class=HTMLResponse)
+def tentang(request: Request):
+    return render(request, "tentang.html", ews=get_ews())
+
+
+@app.get("/edukasi", response_class=HTMLResponse)
+def edukasi(request: Request):
+    return render(request, "edukasi.html", ews=get_ews())
 
 
 @app.get("/sinyal", response_class=HTMLResponse)
