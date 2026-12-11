@@ -1,5 +1,5 @@
 {% extends "base_public.html" %}
-{% from "_publik_ui.html" import angka, tanggal, rentang, tautan_luar %}
+{% from "_publik_ui.html" import angka, tanggal, rentang, rentang_pendek, tautan_luar %}
 {% block title %}Catatan Periode Merah{% endblock %}
 
 {# Halaman lengkap periode merah (status Waspada). Data: app/catatan.py -> get_catatan_merah().
@@ -132,9 +132,10 @@
 </div>
 {% endif %}
 
-<!-- Linimasa: setiap periode satu baris ringkas, dibuka bila diklik -->
-{% set maxhari = (catatan.semua | map(attribute="hari") | max) if catatan.semua else 1 %}
+<!-- Linimasa: dikelompokkan per tahun; tiap baris menampilkan periode, peristiwa utamanya, dan puncak peluang.
+     Klik baris untuk membuka pergerakan pasar, catatan peristiwa lengkap, dan judul berita. -->
 {% set pertama = catatan.periode[0].mulai if catatan.periode else "" %}
+{% macro warna_puncak(x) %}{{ 'text-red-600' if x >= 0.9 else ('text-orange-600' if x >= 0.5 else 'text-slate-500') }}{% endmacro %}
 <div class="card mt-6 p-5 sm:p-6"
      x-data="{ buka: '{{ pertama }}', filter: 'catatan' }"
      @buka-periode.window="filter = 'semua'; buka = $event.detail.periode;
@@ -143,7 +144,7 @@
   <div class="flex flex-wrap items-center justify-between gap-3">
     <div>
       <h2 class="font-semibold text-slate-900">Linimasa periode merah</h2>
-      <p class="mt-0.5 text-sm text-slate-500">Klik satu periode untuk melihat peristiwa, pergerakan pasar, dan beritanya.</p>
+      <p class="mt-0.5 text-sm text-slate-500">Klik satu periode untuk melihat pergerakan pasar, catatan lengkap, dan beritanya.</p>
     </div>
     <div class="inline-flex rounded-full bg-slate-100 p-1 text-sm">
       <button type="button" @click="filter = 'catatan'" class="rounded-full px-3 py-1 font-medium transition"
@@ -153,75 +154,92 @@
     </div>
   </div>
 
-  <ul class="mt-4 divide-y divide-slate-100 border-t border-slate-100">
-    {% for r in catatan.semua %}
-      {% set ada = r.peristiwa or (r.berita and r.berita.artikel) %}
-      <li id="p-{{ r.mulai }}" class="scroll-mt-24" {% if not r.peristiwa %}x-show="filter === 'semua'" style="display: none"{% endif %}>
-        <button type="button" {% if ada %}@click="buka = (buka === '{{ r.mulai }}' ? null : '{{ r.mulai }}')"{% endif %}
-                class="grid w-full grid-cols-[1fr_auto] items-center gap-x-4 gap-y-2 py-3.5 text-left sm:grid-cols-[minmax(0,16rem)_1fr_auto]
-                       {{ 'cursor-pointer hover:bg-slate-50/70' if ada else 'cursor-default' }}">
-          <span class="min-w-0">
-            <span class="block truncate font-medium {{ 'text-slate-900' if ada else 'text-slate-500' }}">{{ rentang(r.mulai, r.akhir) }}</span>
-            <span class="block text-xs text-slate-500 sm:hidden">{{ r.hari }} hari Waspada, puncak {{ angka(r.puncak * 100, 0)|trim }}%</span>
-          </span>
-          <span class="hidden items-center gap-3 sm:flex">
-            <span class="h-1.5 flex-1 rounded-full bg-slate-100">
-              <span class="block h-1.5 rounded-full {{ 'bg-red-400' if ada else 'bg-slate-300' }}" style="width: {{ [r.hari / maxhari * 100, 3]|max|round(1) }}%"></span>
-            </span>
-            <span class="w-48 shrink-0 whitespace-nowrap text-right text-xs text-slate-500">{{ r.hari }} hari Waspada, puncak {{ angka(r.puncak * 100, 0)|trim }}%</span>
-          </span>
-          <span class="flex items-center justify-end gap-2">
-            {% if r.peristiwa %}
-              <span class="rounded-full bg-orange-50 px-2.5 py-0.5 text-xs font-semibold text-orange-700 ring-1 ring-orange-100">{{ r.peristiwa|length }} peristiwa</span>
-            {% elif ada %}
-              <span class="rounded-full bg-sky-50 px-2.5 py-0.5 text-xs font-semibold text-sky-700 ring-1 ring-sky-100">berita</span>
-            {% else %}
-              <span class="text-xs text-slate-400">belum ditelusuri</span>
-            {% endif %}
-            {% if ada %}
-              <svg class="h-4 w-4 text-slate-400 transition-transform duration-200" :class="buka === '{{ r.mulai }}' && 'rotate-180'" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>
-            {% else %}<span class="w-4"></span>{% endif %}
-          </span>
-        </button>
+  <!-- Judul kolom (layar lebar saja) -->
+  <div class="mt-5 hidden border-b border-slate-200 pb-2 text-xs font-medium text-slate-500 sm:grid sm:grid-cols-[5rem_minmax(0,1fr)]">
+    <span>Tahun</span>
+    <span class="grid grid-cols-[11.5rem_minmax(0,1fr)_3.5rem_1rem] gap-x-4">
+      <span>Periode</span><span>Peristiwa utama</span><span class="text-right">Puncak</span><span></span>
+    </span>
+  </div>
 
-        {% if ada %}
-        <div x-show="buka === '{{ r.mulai }}'" x-transition.opacity.duration.200ms {% if r.mulai != pertama %}style="display: none"{% endif %} class="pb-5">
-          <div class="flex flex-wrap gap-2">
-            {% for m in r.pasar %}
-              <span class="rounded-lg px-2.5 py-1 text-xs font-medium ring-1 {{ 'bg-red-50 text-red-700 ring-red-100' if m.buruk else 'bg-emerald-50 text-emerald-700 ring-emerald-100' }}">
-                {{ m.nama }} {{ "+" if m.ubah > 0 else "" }}{{ angka(m.ubah * 100, 1)|trim }}%</span>
-            {% endfor %}
-          </div>
-          {% if r.peristiwa %}
-          <div class="mt-3 grid grid-cols-1 gap-3 lg:grid-cols-{{ 2 if r.peristiwa|length > 1 else 1 }}">
-            {% for ev in r.peristiwa %}
-              <div id="ev-{{ ev.tanggal }}" class="scroll-mt-24 rounded-xl bg-slate-50 p-4 ring-1 ring-slate-100 transition">
-                <div class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-                  <span class="font-semibold text-slate-900">{{ ev.judul }}</span>
-                  <span class="text-xs font-medium text-slate-500">{{ tanggal(ev.tanggal) }}</span>
+  <div class="mt-3 sm:mt-0">
+    {% for th, grup in catatan.semua|groupby("tahun")|reverse %}
+      {% set ada_catatan = grup|selectattr("peristiwa")|list|length > 0 %}
+      <div class="grid grid-cols-1 border-b border-slate-200 last:border-b-0 sm:grid-cols-[5rem_minmax(0,1fr)]"
+           {% if not ada_catatan %}x-show="filter === 'semua'" style="display: none"{% endif %}>
+        <div class="pb-1 pt-4 text-lg font-semibold tabular-nums text-slate-900 sm:pb-4">{{ th }}</div>
+        <ul class="min-w-0 divide-y divide-slate-100">
+          {% for r in grup %}
+            {% set ada = r.peristiwa or (r.berita and r.berita.artikel) %}
+            {% set utama = r.peristiwa[-1] if r.peristiwa else none %}
+            <li id="p-{{ r.mulai }}" class="scroll-mt-24" {% if not r.peristiwa %}x-show="filter === 'semua'" style="display: none"{% endif %}>
+              <button type="button" {% if ada %}@click="buka = (buka === '{{ r.mulai }}' ? null : '{{ r.mulai }}')"{% endif %}
+                      :class="buka === '{{ r.mulai }}' && 'bg-slate-50'"
+                      class="group -mx-3 grid w-[calc(100%+1.5rem)] grid-cols-[minmax(0,1fr)_auto_1rem] items-center gap-x-4 gap-y-1 rounded-lg px-3 py-3 text-left
+                             sm:grid-cols-[11.5rem_minmax(0,1fr)_3.5rem_1rem] {{ 'cursor-pointer hover:bg-slate-50' if ada else 'cursor-default' }}">
+                <span class="min-w-0">
+                  <span class="block text-[15px] {{ 'text-slate-900' if ada else 'text-slate-500' }}">{{ rentang_pendek(r.mulai, r.akhir) }}</span>
+                  <span class="block text-xs tabular-nums text-slate-500">{{ r.hari }} hari Waspada{% if r.berlangsung %}, masih berlangsung{% endif %}</span>
+                </span>
+                <span class="order-last col-span-3 min-w-0 sm:order-none sm:col-span-1">
+                  {% if utama %}
+                    <span class="block font-medium text-slate-900 group-hover:text-sky-800 sm:truncate">{{ utama.judul }}</span>
+                    {% if r.peristiwa|length > 1 %}<span class="block text-xs text-slate-500">dan {{ r.peristiwa|length - 1 }} peristiwa lain</span>{% endif %}
+                  {% elif ada %}
+                    <span class="block text-slate-600 sm:truncate">Ada {{ r.berita.artikel|length }} judul berita, belum ada catatan</span>
+                  {% else %}
+                    <span class="block text-sm text-slate-400">Belum ditelusuri</span>
+                  {% endif %}
+                </span>
+                <span class="text-right text-[15px] font-semibold tabular-nums {{ warna_puncak(r.puncak) }}">{{ angka(r.puncak * 100, 0)|trim }}%</span>
+                {% if ada %}
+                  <svg class="h-4 w-4 text-slate-400 transition-transform duration-200" :class="buka === '{{ r.mulai }}' && 'rotate-180'" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>
+                {% else %}<span class="w-4"></span>{% endif %}
+              </button>
+
+              {% if ada %}
+              <div x-show="buka === '{{ r.mulai }}'" x-transition.opacity.duration.200ms {% if r.mulai != pertama %}style="display: none"{% endif %}
+                   class="pb-5 pt-2 sm:pl-[12.5rem]">
+                <div class="flex flex-wrap gap-2">
+                  {% for m in r.pasar %}
+                    <span class="rounded-lg px-2.5 py-1 text-xs font-medium ring-1 {{ 'bg-red-50 text-red-700 ring-red-100' if m.buruk else 'bg-emerald-50 text-emerald-700 ring-emerald-100' }}">
+                      {{ m.nama }} {{ "+" if m.ubah > 0 else "" }}{{ angka(m.ubah * 100, 1)|trim }}%</span>
+                  {% endfor %}
                 </div>
-                <p class="mt-1.5 text-sm leading-relaxed text-slate-600">{{ ev.keterangan }}</p>
-                {% if ev.sumber_url %}<div class="mt-2 text-sm">{{ tautan_luar(ev.sumber_url, ev.sumber_media or "Sumber") }}</div>{% endif %}
+                {% if r.peristiwa %}
+                <div class="mt-3 grid grid-cols-1 gap-3 {{ 'lg:grid-cols-2' if r.peristiwa|length > 1 else '' }}">
+                  {% for ev in r.peristiwa %}
+                    <div id="ev-{{ ev.tanggal }}" class="scroll-mt-24 rounded-xl bg-white p-4 ring-1 ring-slate-200 transition">
+                      <div class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+                        <span class="font-semibold text-slate-900">{{ ev.judul }}</span>
+                        <span class="text-xs font-medium text-slate-500">{{ tanggal(ev.tanggal) }}</span>
+                      </div>
+                      <p class="mt-1.5 text-sm leading-relaxed text-slate-600">{{ ev.keterangan }}</p>
+                      {% if ev.sumber_url %}<div class="mt-2 text-sm">{{ tautan_luar(ev.sumber_url, ev.sumber_media or "Sumber") }}</div>{% endif %}
+                    </div>
+                  {% endfor %}
+                </div>
+                {% endif %}
+                {% if r.berita and r.berita.artikel and r.mulai != (T.mulai if T else "") %}
+                  <div class="mt-3 text-xs font-medium text-slate-500">Judul berita</div>
+                  <ul class="mt-1 grid grid-cols-1 gap-x-6 lg:grid-cols-2">
+                    {% for a in r.berita.artikel[:4] %}
+                      <li class="min-w-0 py-1.5"><a href="{{ a.url }}" target="_blank" rel="noopener noreferrer" class="line-clamp-1 text-sm text-slate-700 hover:text-sky-700" title="{{ a.judul }}">{{ a.judul }}</a>
+                        <span class="text-xs text-slate-400">{{ a.media }}, {{ tanggal(a.iso) }}</span></li>
+                    {% endfor %}
+                  </ul>
+                {% endif %}
               </div>
-            {% endfor %}
-          </div>
-          {% endif %}
-          {% if r.berita and r.berita.artikel and r.mulai != (T.mulai if T else "") %}
-            <div class="mt-3 text-xs font-medium text-slate-500">Judul berita</div>
-            <ul class="mt-1 grid grid-cols-1 gap-x-6 lg:grid-cols-2">
-              {% for a in r.berita.artikel[:4] %}
-                <li class="min-w-0 py-1.5"><a href="{{ a.url }}" target="_blank" rel="noopener noreferrer" class="line-clamp-1 text-sm text-slate-700 hover:text-sky-700" title="{{ a.judul }}">{{ a.judul }}</a>
-                  <span class="text-xs text-slate-400">{{ a.media }}, {{ tanggal(a.iso) }}</span></li>
-              {% endfor %}
-            </ul>
-          {% endif %}
-        </div>
-        {% endif %}
-      </li>
+              {% endif %}
+            </li>
+          {% endfor %}
+        </ul>
+      </div>
     {% endfor %}
-  </ul>
+  </div>
   <p class="mt-4 text-xs leading-relaxed text-slate-500">
     Periode merah: hari dengan peluang tekanan di atas ambang alarm; hari merah yang berjarak paling lama 3 hari bursa digabung.
+    Puncak adalah peluang tertinggi selama periode itu; warnanya hanya penanda baca (merah 90% ke atas, oranye 50% sampai 90%).
     Catatan peristiwa disusun manual dari pemberitaan media (data/peristiwa.csv).
   </p>
 </div>

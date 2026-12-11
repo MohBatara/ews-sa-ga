@@ -170,6 +170,7 @@ def get_catatan_merah() -> dict:
             ev["periode"] = r["mulai"]
 
     for r in semua:
+        r["tahun"] = r["mulai"][:4]                            # untuk mengelompokkan linimasa per tahun
         r["berlangsung"] = r["i_akhir"] == n - 1           # hari bursa terakhir masih berstatus Waspada
         r["hari_normal"] = n - 1 - r["i_akhir"]               # hari bursa sejak status kembali Normal
         r["bisa_berlanjut"] = 0 < r["hari_normal"] <= CELAH    # jeda pendek: bila merah lagi, masih periode yang sama

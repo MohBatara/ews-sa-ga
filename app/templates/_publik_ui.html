@@ -55,6 +55,16 @@
 {%- endif -%}
 {%- endmacro %}
 
+{% macro rentang_pendek(a, b) -%}
+{# Untuk daftar yang sudah dikelompokkan per tahun: "18 Sep sampai 30 Nov". Bila melewati tahun, tahun tetap ditulis. #}
+{%- set bl = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"] -%}
+{%- set pendek = (a[8:]|int)|string ~ " " ~ bl[a[5:7]|int - 1] -%}
+{%- if b == a -%}{{ pendek }}
+{%- elif a[:4] == b[:4] -%}{{ pendek }} sampai {{ b[8:]|int }} {{ bl[b[5:7]|int - 1] }}
+{%- else -%}{{ tanggal(a) }} sampai {{ tanggal(b) }}
+{%- endif -%}
+{%- endmacro %}
+
 {% macro tautan_luar(url, teks, kelas="") -%}
 <a href="{{ url }}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 font-medium text-sky-700 hover:underline {{ kelas }}">{{ teks }}<svg class="h-3.5 w-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg></a>
 {%- endmacro %}
