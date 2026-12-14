@@ -89,6 +89,6 @@ dan `python src/prepare_data.py`.
 
 ## Rujukan utama
 
-- Hu & Cai (2017): regresi logistik dengan seleksi variabel memakai SA dan GA. *(Lengkapi judul, jurnal, dan DOI dari PDF acuan.)*
+- Hu, J., & Cai, J. (2017). Internet credit risk scoring based on simulated annealing and genetic algorithm. *Proceedings of AMMSA 2017*, Advances in Intelligent Systems Research 141, 373-377. https://doi.org/10.2991/ammsa-17.2017.84
 - Kirkpatrick, Gelatt & Vecchi (1983). Optimization by Simulated Annealing. *Science*. https://doi.org/10.1126/science.220.4598.671
 - Holland (1992). *Adaptation in Natural and Artificial Systems*. MIT Press. https://doi.org/10.7551/mitpress/1090.001.0001
